@@ -28,6 +28,7 @@ import dtoolcore
 from ruamel.yaml import YAML
 from dtool_lookup_api import query
 from typing import Any
+import numpy as np
 import jax.numpy as jnp
 import jax.random as jr
 from jaxtyping import Float
@@ -48,8 +49,24 @@ yaml.indent(mapping=4, sequence=4, offset=2)
 
 # Schema version of the dtool README layout (bump when the meaning/shape of
 # the stored 'X' columns changes, and add a migration step to
-# GaPFlow/cli/migrate_readme.py).
-README_SCHEMA_VERSION = 1
+# GaPFlow/cli/migrate_readme.py). New READMEs are written in this version.
+README_SCHEMA_VERSION = 2
+
+# Schema versions that can be read. Version 2 stores named inputs and outputs
+# and may contain gap-averaged lateral normal stresses (see _parse_readme and
+# the examples in GaPFlow/cli/migrate_readme.py).
+READABLE_SCHEMA_VERSIONS = (1, 2)
+
+# Inputs of schema version 2, in the order of the base features.
+_INPUT_NAMES = ('density', 'flux_x', 'flux_y', 'gap_height',
+                'gap_slope_x', 'gap_slope_y', 'wall_velocity_x', 'wall_velocity_y')
+
+# Wall stresses of schema version 2 (besides the normal pressure zz) and their
+# index in the 13 output columns, for each wall.
+_WALL_COLUMNS = {'bottom': {'yz': 4, 'xz': 5}, 'top': {'yz': 10, 'xz': 11}}
+
+# Lateral normal stresses (gap averages) and their column in the lateral outputs.
+LATERAL_COMPONENTS = ('xx', 'yy')
 
 # Maps human-readable names to base feature indices.
 # Index layout: 0-2 solution (rho, jx, jy), 3-5 topography (h, dhdx, dhdy),
@@ -91,12 +108,137 @@ def _check_readme_version(rm: dict, source: str = "dataset") -> None:
     """
     version = rm.get('schema_version', 0)
 
-    if version != README_SCHEMA_VERSION:
+    if version not in READABLE_SCHEMA_VERSIONS:
         raise ValueError(
             f"README for '{source}' has schema_version {version}, but this "
-            f"installation expects {README_SCHEMA_VERSION}. Run "
+            f"installation reads {READABLE_SCHEMA_VERSIONS}. Run "
             "'gpf_migrate_readme' on the dataset's dtool base URI before loading it."
         )
+
+
+def wall_outputs_to_Y(wall: dict) -> tuple:
+    """The 13 GaPFlow outputs (pressure and wall stresses) from the stresses on each wall.
+
+    The pressure is the mean normal pressure (zz) of both walls. Its standard error
+    is the root mean square of the standard errors of both walls.
+
+    Parameters
+    ----------
+    wall : dict
+        For 'bottom' and 'top', the components 'zz', 'xz' and 'yz' (missing ones
+        are zero), each a dict with 'mean' and 'stderr' (README schema version 2).
+
+    Returns
+    -------
+    Y, Yerr : numpy.ndarray
+        Mean and standard error of the 13 outputs.
+    """
+    Y, Yerr = np.zeros(13), np.zeros(13)
+    zero = {'mean': 0., 'stderr': 0.}
+
+    zz = [wall[side].get('zz', zero) for side in ('bottom', 'top')]
+    Y[0] = (zz[0]['mean'] + zz[1]['mean']) / 2.
+    Yerr[0] = np.sqrt((zz[0]['stderr']**2 + zz[1]['stderr']**2) / 2.)
+
+    for side, columns in _WALL_COLUMNS.items():
+        for name, index in columns.items():
+            value = wall[side].get(name, zero)
+            Y[index], Yerr[index] = value['mean'], value['stderr']
+
+    return Y, Yerr
+
+
+def wall_outputs_from_Y(Y, Yerr) -> dict:
+    """The stresses on each wall from the 13 GaPFlow outputs (inverse of wall_outputs_to_Y).
+
+    Both walls get the pressure and its standard error, since the 13 outputs
+    do not contain the normal pressure of each wall.
+    """
+    wall = {}
+    for side, columns in _WALL_COLUMNS.items():
+        wall[side] = {'zz': {'mean': float(Y[0]), 'stderr': float(Yerr[0])}}
+        for name in ('xz', 'yz'):
+            wall[side][name] = {'mean': float(Y[columns[name]]), 'stderr': float(Yerr[columns[name]])}
+
+    return wall
+
+
+def _parse_readme(rm: dict) -> tuple:
+    """Return inputs, outputs and standard errors stored in a README.
+
+    Parameters
+    ----------
+    rm : dict
+        README content (schema version 1 or 2).
+
+    Returns
+    -------
+    X : list
+        Inputs (base features followed by extra features).
+    Y, Yerr : list
+        Mean and standard error of the 13 outputs (pressure and wall stresses).
+    Ylat, Ylat_err : list
+        Mean and standard error of the gap-averaged lateral normal stresses
+        (xx, yy), NaN if not measured. They refer to the input gap height, i.e.
+        ``h * Ylat`` is the lateral force per width carried by the fluid.
+    """
+    nan = float('nan')
+
+    if rm.get('schema_version', 0) < 2:
+        return rm['X'], rm['Y'], rm['Yerr'], [nan, nan], [nan, nan]
+
+    inputs = rm['inputs']
+    X = [inputs[name] for name in _INPUT_NAMES] + list(inputs.get('extra', []))
+
+    Y, Yerr = (values.tolist() for values in wall_outputs_to_Y(rm['outputs']))
+
+    Ylat, Ylat_err = [nan, nan], [nan, nan]
+    gap = rm['outputs'].get('gap')
+    if gap is not None:
+        for i, name in enumerate(LATERAL_COMPONENTS):
+            if name in gap:
+                Ylat[i] = gap[name]['mean']
+                Ylat_err[i] = gap[name]['stderr']
+
+    return X, Y, Yerr, Ylat, Ylat_err
+
+
+def readme_entries(X, wall: dict, Ylat=None, Ylat_err=None, unit: str | None = None) -> dict:
+    """Inputs and outputs of a README in schema version 2.
+
+    Parameters
+    ----------
+    X : array_like
+        Inputs (base features followed by extra features). The gap height is
+        the measured one.
+    wall : dict
+        Stresses on each wall ('bottom', 'top'), see ``wall_outputs_to_Y``.
+    Ylat, Ylat_err : array_like, optional
+        Mean and standard error of the gap-averaged lateral normal stresses
+        (xx, yy) over the gap height of X. Omitted if missing or not finite.
+    unit : str, optional
+        Unit of the stresses, as used by the MD runner (not written if None).
+
+    Returns
+    -------
+    dict
+        The entries 'inputs' and 'outputs'.
+    """
+    X = [float(x) for x in X]
+    inputs = dict(zip(_INPUT_NAMES, X))
+    inputs['extra'] = X[len(_INPUT_NAMES):]
+
+    outputs = {} if unit is None else {'unit': unit}
+    outputs.update({side: {name: {'mean': float(value['mean']), 'stderr': float(value['stderr'])}
+                           for name, value in wall[side].items()}
+                    for side in ('bottom', 'top')})
+
+    if Ylat is not None and all(jnp.isfinite(jnp.asarray(Ylat))):
+        gap = {name: {'mean': float(Ylat[i]), 'stderr': float(Ylat_err[i])}
+               for i, name in enumerate(LATERAL_COMPONENTS)}
+        outputs['gap'] = gap
+
+    return {'inputs': inputs, 'outputs': outputs}
 
 
 class Database:
@@ -158,15 +300,8 @@ class Database:
             readme_list = []
 
         if len(readme_list) > 0:
-            Xtrain, Ytrain, Yerr = [], [], []
-            for rm in readme_list:
-                Xtrain.append(jnp.array(rm["X"]))
-                Ytrain.append(jnp.array(rm["Y"]))
-                Yerr.append(jnp.array(rm["Yerr"]))
-
-            Xtrain = jnp.array(Xtrain)
-            Ytrain = jnp.array(Ytrain)
-            Yerr = jnp.array(Yerr)
+            Xtrain, Ytrain, Yerr, Ylat, Ylat_err = (jnp.array(values) for values in
+                                                    zip(*(_parse_readme(rm) for rm in readme_list)))
 
             # Infer num_extra_features from the loaded data so the database is
             # self-describing regardless of the constructor default.
@@ -177,6 +312,8 @@ class Database:
             Xtrain = jnp.empty((0, 8 + num_extra_features))
             Ytrain = jnp.empty((0, 13))
             Yerr = jnp.empty((0, 13))
+            Ylat = jnp.empty((0, len(LATERAL_COMPONENTS)))
+            Ylat_err = jnp.empty((0, len(LATERAL_COMPONENTS)))
 
         self._num_extra_features = num_extra_features
         # 6 base features (rho, jx, jy, h, dhdx, dhdy)
@@ -190,6 +327,8 @@ class Database:
         self._Xtrain_target = Xtrain
         self._Ytrain = Ytrain
         self._Ytrain_err = Yerr
+        self._Ytrain_lateral = Ylat
+        self._Ytrain_lateral_err = Ylat_err
 
         if self.size == 0:
             input_norm = 'none'
@@ -202,6 +341,7 @@ class Database:
         self._X_shift, self._X_scale = self._normalizer(
             self._augment_with_derived(self._Xtrain), mode=input_norm)
         self._Y_shift, self._Y_scale = self._normalizer(self._Ytrain, mode=output_norm)
+        self._update_lateral_normalizer(output_norm)
 
     # ------------------------------------------------------------------
     # Properties
@@ -256,6 +396,36 @@ class Database:
     def Ytrain_err(self) -> ArrayY:
         """Normalized observation error of shape (Ntrain, 13)."""
         return self._Ytrain_err / self.Y_scale
+
+    @property
+    def has_lateral_stress(self) -> bool:
+        """True if any training sample contains the lateral normal stresses."""
+        return bool(jnp.any(self.lateral_mask))
+
+    @property
+    def lateral_mask(self) -> Array:
+        """True for the training samples that contain both lateral normal stresses, shape (Ntrain,)."""
+        return jnp.all(jnp.isfinite(self._Ytrain_lateral), axis=1)
+
+    @property
+    def Ytrain_lateral(self) -> Array:
+        """Normalized lateral normal stresses (xx, yy) of shape (Ntrain, 2), NaN if missing."""
+        return (self._Ytrain_lateral - self._Ylat_shift) / self._Ylat_scale
+
+    @property
+    def Ytrain_lateral_err(self) -> Array:
+        """Normalized standard error of the lateral normal stresses of shape (Ntrain, 2)."""
+        return self._Ytrain_lateral_err / self._Ylat_scale
+
+    @property
+    def Ylat_shift(self) -> Array:
+        """Normalization shift of the lateral normal stresses."""
+        return self._Ylat_shift
+
+    @property
+    def Ylat_scale(self) -> Array:
+        """Normalization scale of the lateral normal stresses."""
+        return self._Ylat_scale
 
     @property
     def size(self) -> int:
@@ -396,6 +566,13 @@ class Database:
             self._md._dtool_basepath = new_path
             self._db['dtool_path'] = new_path
 
+    def _update_lateral_normalizer(self, mode) -> None:
+        """Normalization of the lateral normal stresses, from the samples that contain them."""
+        if self.has_lateral_stress:
+            self._Ylat_shift, self._Ylat_scale = self._normalizer(self._Ytrain_lateral[self.lateral_mask], mode=mode)
+        else:
+            self._Ylat_shift, self._Ylat_scale = self._normalizer(self._Ytrain_lateral, mode='none')
+
     def _normalizer(self, x: ArrayX, mode) -> ArrayX:
         """Compute feature-wise normalization factors."""
 
@@ -419,6 +596,9 @@ class Database:
             jnp.save(os.path.join(self.output_path, "Xtrain.npy"), self._Xtrain)
             jnp.save(os.path.join(self.output_path, "Ytrain.npy"), self._Ytrain)
             jnp.save(os.path.join(self.output_path, "Ytrain_err.npy"), self._Ytrain_err)
+            if self.has_lateral_stress:
+                jnp.save(os.path.join(self.output_path, "Ytrain_lateral.npy"), self._Ytrain_lateral)
+                jnp.save(os.path.join(self.output_path, "Ytrain_lateral_err.npy"), self._Ytrain_lateral_err)
 
     # ------------------------------------------------------------------
     # Data management
@@ -515,9 +695,15 @@ class Database:
             self._Ytrain = jnp.vstack([self._Ytrain, Y])
             self._Ytrain_err = jnp.vstack([self._Ytrain_err, Ye])
 
+            # MD runs do not measure the lateral normal stresses (yet)
+            missing = jnp.full((1, len(LATERAL_COMPONENTS)), jnp.nan)
+            self._Ytrain_lateral = jnp.vstack([self._Ytrain_lateral, missing])
+            self._Ytrain_lateral_err = jnp.vstack([self._Ytrain_lateral_err, missing])
+
             self._X_shift, self._X_scale = self._normalizer(
                 self._augment_with_derived(self._Xtrain), mode=self._db['normalizer_X'])
             self._Y_shift, self._Y_scale = self._normalizer(self._Ytrain, mode=self._db['normalizer_Y'])
+            self._update_lateral_normalizer(self._db['normalizer_Y'])
 
         self.write()
 

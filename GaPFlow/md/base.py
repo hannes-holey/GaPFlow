@@ -23,7 +23,7 @@
 # SOFTWARE.
 #
 from .runner import run_parallel, run_serial
-from ..db import README_SCHEMA_VERSION
+from ..db import README_SCHEMA_VERSION, readme_entries, wall_outputs_from_Y
 from ..utils import make_dumpable
 from ..logging import get_logger
 
@@ -63,6 +63,8 @@ class MolecularDynamics:
         Number of cores to run the parallel MD simulation.
     is_mock : bool
         Whether the subclass is only a mock object, which does not run an actual MD simulation.
+    stress_unit : str or None
+        Unit of the measured stresses, written to the README (None: not written).
     """
     __metaclass__ = abc.ABCMeta
 
@@ -71,6 +73,7 @@ class MolecularDynamics:
     main_file: str
     num_worker: int
     is_mock: bool
+    stress_unit: str | None = None
     _dtool_basepath: str = '/tmp/'
     _readme_template: str = ""
     _input_names: list[str] = ['ρ', 'jx', 'jy', 'h', '∂h/∂x', '∂h/∂y', 'U', 'V'] + [f'extra_{i}' for i in range(10)]
@@ -115,6 +118,24 @@ class MolecularDynamics:
     def read_output(self):
         """Read simulation output and returns observations and their standard error."""
         raise NotImplementedError
+
+    def read_wall_output(self, Y, Ye):
+        """Read the stresses on each wall, for the README.
+
+        Called after ``read_output``. The default takes them from the 13 outputs,
+        with the mean normal pressure on both walls.
+
+        Parameters
+        ----------
+        Y, Ye : Array
+            Measured outputs and their standard error, as returned by ``read_output``.
+
+        Returns
+        -------
+        dict
+            Stresses on each wall, see ``GaPFlow.db.wall_outputs_to_Y``.
+        """
+        return wall_outputs_from_Y(Y, Ye)
 
     def _write_log_input(self, proto_datapath, X) -> None:
         """Write logging info before an MD run.
@@ -179,7 +200,7 @@ class MolecularDynamics:
 
         logger.info(120 * '=')
 
-    def _write_dtool_readme(self, dataset_path, Xnew, Ynew, Yerrnew):
+    def _write_dtool_readme(self, dataset_path, Xnew, wall):
         """Write the simulation metadata into the dtool README.
 
         Parameters
@@ -188,10 +209,8 @@ class MolecularDynamics:
             Path of the dtool dataset.
         Xnew : Array
             New inputs.
-        Ynew : Array
-            New observations (from MD).
-        Yerrnew : [type]
-            New observatio standard error (from MD).
+        wall : dict
+            Stresses on each wall (from MD), see ``read_wall_output``.
         """
         if len(self._readme_template) == 0:
             metadata = {}
@@ -208,9 +227,7 @@ class MolecularDynamics:
 
         metadata.update({'parameters': make_dumpable(self.params)})
 
-        metadata['X'] = make_dumpable(Xnew)
-        metadata['Y'] = make_dumpable(Ynew)
-        metadata['Yerr'] = make_dumpable(Yerrnew)
+        metadata.update(make_dumpable(readme_entries(Xnew, wall, unit=self.stress_unit)))
 
         with open(out_fname, 'w') as outfile:
             yaml.dump(metadata, outfile)
@@ -259,6 +276,8 @@ class MolecularDynamics:
         Returns
         -------
         Array
+            Realized training input
+        Array
             Training observations
         Array
             Standard error of training observations
@@ -288,6 +307,7 @@ class MolecularDynamics:
 
         # ...Read output / post-process MD result...
         X, Y, Ye = self.read_output()
+        wall = self.read_wall_output(Y, Ye)
 
         # ...and return to cwd
         os.chdir(basedir)
@@ -295,7 +315,7 @@ class MolecularDynamics:
         # Finalize dataset
         walltime = toc - tic
         self._write_log_output(X, X_target, Y, Ye, walltime)
-        self._write_dtool_readme(location, X, Y, Ye)
+        self._write_dtool_readme(location, X, wall)
         dataset.freeze()
 
         return X, Y, Ye

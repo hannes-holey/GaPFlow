@@ -24,13 +24,80 @@
 """Migrate dtool README.yml files to the current GaPFlow schema_version.
 
 Training datasets are dtool datasets whose README.yml carries a
-'schema_version' tag (see GaPFlow.db.README_SCHEMA_VERSION). Databases
-refuse to load READMEs whose version does not match; run this script on the
+'schema_version' tag (see GaPFlow.db.README_SCHEMA_VERSION). New READMEs are
+written in that version. Databases refuse to load READMEs whose version is not
+readable (GaPFlow.db.READABLE_SCHEMA_VERSIONS); run this script on the
 dataset's dtool base URI to bring them up to date first.
 
 Each migration step is a function taking (rm: dict, **kwargs) -> dict, keyed
 by the schema_version it upgrades *from*. Add new steps to _MIGRATIONS when
 README_SCHEMA_VERSION is bumped.
+
+Examples
+--------
+Only the entries that differ between the schema versions are shown. The other
+entries (owners, creation_date, parameters, ...) are the same in all versions.
+The README layout does not depend on the simulated system: stresses are stored
+in the units used by the MD runner, which version 2 records in 'outputs: unit'
+(optional). Pressures (zz and the gap averages) are positive in compression.
+
+Versions 0 and 1 store the 13 GaPFlow outputs as lists Y (mean) and Yerr
+(standard error): the pressure, then the six components of the lower wall
+stress (xx, yy, zz, yz, xz, xy), then those of the upper wall stress. Only the
+pressure and the xz and yz components are measured, the others are zero.
+
+Version 0 (no tag): inputs density, flux_x, flux_y, gap_height, gap_slope_x,
+gap_slope_y, then extra features. The wall velocities were not stored::
+
+    X: [0.75, 1.2e-05, 0.0, 20.1, 0.0, 0.0]
+    Y: [7.1e-06, 0.0, 0.0, 0.0, 0.0, -2.3e-07, 0.0, 0.0, 0.0, 0.0, 0.0, 2.2e-07, 0.0]
+    Yerr: [6.8e-08, 0.0, 0.0, 0.0, 0.0, 1.1e-08, 0.0, 0.0, 0.0, 0.0, 0.0, 1.2e-08, 0.0]
+
+Version 1: the wall velocities (U, V) are inserted after the gap slopes
+(migration with --U and --V)::
+
+    schema_version: 1
+    X: [0.75, 1.2e-05, 0.0, 20.1, 0.0, 0.0, 0.0002, 0.0]
+    Y: [...]        # as in version 0
+    Yerr: [...]
+
+Version 2: named inputs, and the outputs measured on each wall (bottom, top)
+and in the gap. The GaPFlow pressure is the mean of zz on both walls, with the
+root mean square of their standard errors. READMEs migrated from version 1
+have the mean pressure on both walls. The inputs density, flux and gap height
+are those measured in the MD run (gap height from the density profiles, see
+GaPFlow.md.utils.read_output_files_X). The optional 'gap' block holds the gap
+averages of the lateral normal stresses, i.e. the lateral force per width
+carried by the fluid divided by this gap height. Without it, the dataset is
+used by all GP models except the lateral stress::
+
+    schema_version: 2
+    inputs:
+        density: 0.75
+        flux_x: 1.2e-05
+        flux_y: 0.0
+        gap_height: 20.1
+        gap_slope_x: 0.0
+        gap_slope_y: 0.0
+        wall_velocity_x: 0.0002
+        wall_velocity_y: 0.0
+        extra: []
+    outputs:
+        unit: g/mol/A/fs^2        # optional
+        bottom:
+            zz: {mean: 7.3e-06, stderr: 6.9e-08}
+            xz: {mean: -2.3e-07, stderr: 1.1e-08}
+            yz: {mean: 0.0, stderr: 0.0}
+        top:
+            zz: {mean: 6.9e-06, stderr: 6.7e-08}
+            xz: {mean: 2.2e-07, stderr: 1.2e-08}
+            yz: {mean: 0.0, stderr: 0.0}
+        gap:                      # optional
+            xx: {mean: 1.4e-05, stderr: 1.4e-07}
+            yy: {mean: 1.4e-05, stderr: 1.3e-07}
+
+Further entries in 'gap' (e.g. zz, a profile file) and other
+top-level blocks (e.g. sampling) are allowed and ignored when loading.
 """
 import io
 from argparse import ArgumentParser
@@ -38,7 +105,7 @@ from argparse import ArgumentParser
 import dtoolcore
 from ruamel.yaml import YAML
 
-from ..db import README_SCHEMA_VERSION
+from ..db import README_SCHEMA_VERSION, readme_entries, wall_outputs_from_Y
 from ..logging import get_logger
 
 logger = get_logger("gapflow.cli.migrate_readme")
@@ -68,9 +135,23 @@ def _migrate_v0_to_v1(rm: dict, U: float | None = None, V: float | None = None, 
     return rm
 
 
+def _migrate_v1_to_v2(rm: dict, **kwargs) -> dict:
+    """Lists X, Y, Yerr -> named inputs and outputs on each wall.
+
+    Version 1 stores the inputs (X) and the 13 outputs (Y, Yerr) as lists, with
+    the mean pressure of both walls, which both walls get in version 2. The unit
+    was not stored.
+    """
+    rm.update(readme_entries(rm.pop('X'), wall_outputs_from_Y(rm.pop('Y'), rm.pop('Yerr'))))
+    rm['schema_version'] = 2
+
+    return rm
+
+
 # Registry of migration steps, keyed by the schema_version they upgrade from.
 _MIGRATIONS = {
     0: _migrate_v0_to_v1,
+    1: _migrate_v1_to_v2,
 }
 
 

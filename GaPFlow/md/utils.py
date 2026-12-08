@@ -25,6 +25,8 @@ import numpy as np
 from scipy.signal import find_peaks
 from scipy.constants import N_A
 
+from ..db import wall_outputs_to_Y
+
 
 def _get_MPI_grid(Natoms, size, max_cpu, atoms_per_core=1000):
     """Estimate a suitable MPI processor grid.
@@ -121,80 +123,46 @@ def sanitize_num_cpus(n, max_cpu):
     return n
 
 
+def read_wall_outputs(fname='stress_wall.dat', sf=1.):
+    """Mean and standard error of the stresses on each wall.
+
+    Parameters
+    ----------
+    fname : str, optional
+        Time series of the wall stresses (fix ave/time). Columns: step, normal
+        pressure (lower wall), xz shear stress (lower), pressure (upper), xz
+        shear stress (upper), and in 2D the yz shear stresses (lower, upper).
+    sf : float, optional
+        Scale factor to the stress unit of GaPFlow.
+
+    Returns
+    -------
+    dict
+        For 'bottom' and 'top', a dict with the components 'zz' (normal pressure,
+        positive in compression), 'xz' and 'yz' (zero in 1D), each a dict with
+        'mean' and 'stderr' (the layout of README schema version 2).
+    """
+    md_data = np.loadtxt(fname, ndmin=2) * sf
+    columns = {'bottom': {'zz': 1, 'xz': 2, 'yz': 5}, 'top': {'zz': 3, 'xz': 4, 'yz': 6}}
+
+    out = {}
+    for wall, components in columns.items():
+        out[wall] = {}
+        for name, col in components.items():
+            if col < md_data.shape[1]:
+                timeseries = md_data[:, col]
+                out[wall][name] = {'mean': float(np.mean(timeseries)),
+                                   'stderr': float(np.sqrt(variance_of_mean(timeseries)))}
+            else:
+                out[wall][name] = {'mean': 0., 'stderr': 0.}
+
+    return out
+
+
 def read_output_files(fname='stress_wall.dat', sf=1.):
-
-    md_data = np.loadtxt(fname) * sf
-
-    Y = np.zeros((13,))
-    Yerr = np.zeros((13,))
-
-    if md_data.shape[1] == 5:
-        # 1D
-        # timeseries
-        pressL_t = md_data[:, 1]
-        pressU_t = md_data[:, 3]
-        tauL_t = md_data[:, 2]
-        tauU_t = md_data[:, 4]
-
-        # mean
-        pressL = np.mean(pressL_t)
-        pressU = np.mean(pressU_t)
-        tauL = np.mean(tauL_t)
-        tauU = np.mean(tauU_t)
-
-        # variance of mean
-        pL_err = variance_of_mean(pressL_t)
-        pU_err = variance_of_mean(pressU_t)
-        tauxzL_err = variance_of_mean(tauL_t)
-        tauxzU_err = variance_of_mean(tauU_t)
-
-        # fill into buffer
-        Y[0] = (pressL + pressU) / 2.
-        Y[5] = tauL
-        Y[11] = tauU
-        Yerr[0] = np.sqrt((pL_err + pU_err) / 2.)
-        Yerr[5] = np.sqrt(tauxzL_err)
-        Yerr[11] = np.sqrt(tauxzU_err)
-
-    elif md_data.shape[1] == 7:
-        # 2D
-        # timeseries data
-        pressL_t = md_data[:, 1]
-        pressU_t = md_data[:, 3]
-        tauxzL_t = md_data[:, 2]
-        tauxzU_t = md_data[:, 4]
-        tauyzL_t = md_data[:, 5]
-        tauyzU_t = md_data[:, 6]
-
-        # mean
-        pressL = np.mean(pressL_t)
-        pressU = np.mean(pressU_t)
-        tauxzL = np.mean(tauxzL_t)
-        tauxzU = np.mean(tauxzU_t)
-        tauyzL = np.mean(tauyzL_t)
-        tauyzU = np.mean(tauyzU_t)
-
-        # variance of mean
-        pL_err = variance_of_mean(pressL_t)
-        pU_err = variance_of_mean(pressU_t)
-        tauxzL_err = variance_of_mean(tauxzL_t)
-        tauxzU_err = variance_of_mean(tauxzU_t)
-        tauyzL_err = variance_of_mean(tauyzL_t)
-        tauyzU_err = variance_of_mean(tauyzU_t)
-
-        # fill into buffer
-        Y[0] = (pressL + pressU) / 2.
-        Y[4] = tauyzL
-        Y[5] = tauxzL
-        Y[10] = tauyzU
-        Y[11] = tauxzU
-        Yerr[0] = np.sqrt((pL_err + pU_err) / 2.)
-        Yerr[4] = np.sqrt(tauyzL_err)
-        Yerr[5] = np.sqrt(tauxzL_err)
-        Yerr[10] = np.sqrt(tauyzU_err)
-        Yerr[11] = np.sqrt(tauxzU_err)
-
-    return Y, Yerr
+    """The 13 GaPFlow outputs and their standard errors from the wall stress time series
+    (see ``read_wall_outputs`` and ``GaPFlow.db.wall_outputs_to_Y``)."""
+    return wall_outputs_to_Y(read_wall_outputs(fname, sf))
 
 
 def read_output_files_X(X):
