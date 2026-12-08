@@ -23,12 +23,13 @@
 # SOFTWARE.
 #
 from .runner import run_parallel, run_serial
-from ..db import README_SCHEMA_VERSION, readme_entries, wall_outputs_from_Y
+from ..db import README_SCHEMA_VERSION, LATERAL_COMPONENTS, readme_entries, wall_outputs_from_Y
 from ..utils import make_dumpable
 from ..logging import get_logger
 
 import os
 import abc
+import numpy as np
 import dtoolcore
 from datetime import datetime, date
 from dateutil.relativedelta import relativedelta
@@ -137,6 +138,26 @@ class MolecularDynamics:
         """
         return wall_outputs_from_Y(Y, Ye)
 
+    def read_lateral_output(self, X):
+        """Read the gap-averaged lateral normal stresses (xx, yy) and their standard error.
+
+        Called after ``read_output``. The default returns NaN (not measured).
+
+        Parameters
+        ----------
+        X : Array
+            The realized input, as returned by ``read_output`` (with the measured gap height).
+
+        Returns
+        -------
+        numpy.ndarray
+            Gap averages of the lateral normal stresses (xx, yy), positive in compression.
+        numpy.ndarray
+            Standard error of the gap averages.
+        """
+        missing = np.full(len(LATERAL_COMPONENTS), np.nan)
+        return missing, missing.copy()
+
     def _write_log_input(self, proto_datapath, X) -> None:
         """Write logging info before an MD run.
 
@@ -162,7 +183,7 @@ class MolecularDynamics:
         logger.info(f'{proto_datapath}/data/log.lammps')
         logger.info('---')
 
-    def _write_log_output(self, X, X_target, Y, Ye, walltime) -> None:
+    def _write_log_output(self, X, X_target, Y, Ye, Ylat, Ylat_err, walltime) -> None:
         """Write logging info after an MD run.
 
         Parameters
@@ -175,6 +196,8 @@ class MolecularDynamics:
             Measured output
         Ye : Array
             Measured output error
+        Ylat, Ylat_err : Array
+            Measured lateral normal stresses (gap averages) and their error
         walltime: datetime.timedelta
             Wall time of an MD run
         """
@@ -198,9 +221,14 @@ class MolecularDynamics:
             if i in [0, 6]:
                 logger.info('')
 
+        if np.all(np.isfinite(Ylat)):
+            logger.info('')
+            for name, Yi, Yie in zip(LATERAL_COMPONENTS, Ylat, Ylat_err):
+                logger.info(f'Measured lateral : {Yi:+.3e} ±{Yie:.3e}  (p({name}|gap))')
+
         logger.info(120 * '=')
 
-    def _write_dtool_readme(self, dataset_path, Xnew, wall):
+    def _write_dtool_readme(self, dataset_path, Xnew, wall, Ylat=None, Ylat_err=None):
         """Write the simulation metadata into the dtool README.
 
         Parameters
@@ -211,6 +239,9 @@ class MolecularDynamics:
             New inputs.
         wall : dict
             Stresses on each wall (from MD), see ``read_wall_output``.
+        Ylat, Ylat_err : Array, optional
+            Gap-averaged lateral normal stresses and their standard error (from MD),
+            not written if missing or NaN.
         """
         if len(self._readme_template) == 0:
             metadata = {}
@@ -227,7 +258,7 @@ class MolecularDynamics:
 
         metadata.update({'parameters': make_dumpable(self.params)})
 
-        metadata.update(make_dumpable(readme_entries(Xnew, wall, unit=self.stress_unit)))
+        metadata.update(make_dumpable(readme_entries(Xnew, wall, Ylat, Ylat_err, unit=self.stress_unit)))
 
         with open(out_fname, 'w') as outfile:
             yaml.dump(metadata, outfile)
@@ -281,6 +312,10 @@ class MolecularDynamics:
             Training observations
         Array
             Standard error of training observations
+        Array
+            Gap-averaged lateral normal stresses (xx, yy), NaN if not measured
+        Array
+            Standard error of the lateral normal stresses
         """
 
         # Setup MD simulation
@@ -308,14 +343,15 @@ class MolecularDynamics:
         # ...Read output / post-process MD result...
         X, Y, Ye = self.read_output()
         wall = self.read_wall_output(Y, Ye)
+        Ylat, Ylat_err = self.read_lateral_output(X)
 
         # ...and return to cwd
         os.chdir(basedir)
 
         # Finalize dataset
         walltime = toc - tic
-        self._write_log_output(X, X_target, Y, Ye, walltime)
-        self._write_dtool_readme(location, X, wall)
+        self._write_log_output(X, X_target, Y, Ye, Ylat, Ylat_err, walltime)
+        self._write_dtool_readme(location, X, wall, Ylat, Ylat_err)
         dataset.freeze()
 
-        return X, Y, Ye
+        return X, Y, Ye, Ylat, Ylat_err

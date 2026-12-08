@@ -689,16 +689,14 @@ class Database:
 
             self._Xtrain_target = jnp.vstack([self._Xtrain_target, Xi_base])
 
-            X, Y, Ye = self._md.run(Xi_base, size_before)
+            # Lateral normal stresses are NaN if the MD run does not measure them
+            X, Y, Ye, Ylat, Ylat_err = self._md.run(Xi_base, size_before)
 
             self._Xtrain = jnp.vstack([self._Xtrain, X])
             self._Ytrain = jnp.vstack([self._Ytrain, Y])
             self._Ytrain_err = jnp.vstack([self._Ytrain_err, Ye])
-
-            # MD runs do not measure the lateral normal stresses (yet)
-            missing = jnp.full((1, len(LATERAL_COMPONENTS)), jnp.nan)
-            self._Ytrain_lateral = jnp.vstack([self._Ytrain_lateral, missing])
-            self._Ytrain_lateral_err = jnp.vstack([self._Ytrain_lateral_err, missing])
+            self._Ytrain_lateral = jnp.vstack([self._Ytrain_lateral, Ylat])
+            self._Ytrain_lateral_err = jnp.vstack([self._Ytrain_lateral_err, Ylat_err])
 
             self._X_shift, self._X_scale = self._normalizer(
                 self._augment_with_derived(self._Xtrain), mode=self._db['normalizer_X'])

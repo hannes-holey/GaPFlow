@@ -165,6 +165,61 @@ def read_output_files(fname='stress_wall.dat', sf=1.):
     return wall_outputs_to_Y(read_wall_outputs(fname, sf))
 
 
+def read_gap_stress(gap_height,
+                    fname='stress_sum.dat',
+                    density_file='profile.dens.fluid.dat',
+                    vx_file='profile.vx.fluid.dat',
+                    vy_file='profile.vy.fluid.dat'):
+    """Gap-averaged lateral normal stresses (xx, yy) of the fluid in GaPFlow units.
+
+    The gap average is the sum of the per-atom stresses (times volume) of all
+    fluid atoms, divided by the area and the gap height, i.e. the lateral force
+    per width carried by the fluid divided by the gap height. The kinetic part
+    of the per-atom stress includes the streaming velocity, whose contribution
+    (the z-integral of density times velocity squared) is removed from the mean.
+
+    Parameters
+    ----------
+    gap_height : float
+        Measured gap height (A).
+    fname : str, optional
+        Time series of the sums of the kinetic and virial parts of the per-atom
+        stresses (atm A^3) over all fluid atoms (columns: step, kinetic xx, yy, zz,
+        virial xx, yy, zz, area).
+    density_file, vx_file, vy_file : str, optional
+        z profiles (fix ave/chunk) of the fluid density (g/cm^3) and velocities (A/fs).
+
+    Returns
+    -------
+    numpy.ndarray
+        Gap averages of the lateral normal stresses (xx, yy), positive in compression.
+    numpy.ndarray
+        Their standard errors.
+    """
+    unit = 1e-3 / N_A / 1e-10 / 1e-30  # g/mol/A/fs^2 in Pa
+    atm = 101325. / unit
+
+    sums = np.loadtxt(fname, ndmin=2)
+    area = sums[0, -1]
+
+    z, _, dens = np.loadtxt(density_file, unpack=True, skiprows=4)[1:]
+    vx = np.loadtxt(vx_file, skiprows=4)[:, 3]
+    vy = np.loadtxt(vy_file, skiprows=4)[:, 3]
+    density = dens * N_A * 1e-24  # from g/cm^3 to g/mol/A^3
+    dz = z[1] - z[0]
+
+    Y = np.zeros(2)
+    Yerr = np.zeros(2)
+    for i, v in enumerate((vx, vy)):
+        # LAMMPS stress is negative under compression
+        timeseries = -(sums[:, 1 + i] + sums[:, 4 + i]) / (area * gap_height) * atm
+        streaming = np.sum(density * v**2) * dz / gap_height
+        Y[i] = np.mean(timeseries) - streaming
+        Yerr[i] = np.sqrt(variance_of_mean(timeseries))
+
+    return Y, Yerr
+
+
 def read_output_files_X(X):
 
     density_fluid_file = 'profile.dens.fluid.dat'

@@ -32,7 +32,18 @@ variable        shearyzU equal c_forceU[2]/(lx*ly)
 variable        pressW equal (v_pressL+v_pressU)/2.
 
 # MEAN STRESS
-fix              avewall all ave/time ${Nevery} ${Nrepeat} ${Nfreq} v_pressL v_shearxzL v_pressU v_shearxzU v_shearyzL v_shearyzU file stress_wall.dat 
+fix              avewall all ave/time ${Nevery} ${Nrepeat} ${Nfreq} v_pressL v_shearxzL v_pressU v_shearxzU v_shearyzL v_shearyzU file stress_wall.dat
+
+# LATERAL NORMAL STRESSES (gap averages, read by GaPFlow.md.utils.read_gap_stress)
+# Sums of the per-atom stresses times volume (atm A^3) over all fluid atoms. The kinetic
+# part includes the streaming velocity, which is removed in the post-processing.
+compute         stress_kin TraPPE stress/atom NULL ke
+compute         stress_vir TraPPE stress/atom NULL pair bond angle dihedral
+compute         sum_kin TraPPE reduce sum c_stress_kin[1] c_stress_kin[2] c_stress_kin[3]
+compute         sum_vir TraPPE reduce sum c_stress_vir[1] c_stress_vir[2] c_stress_vir[3]
+variable        area equal lx*ly
+
+fix             avesum all ave/time ${Nevery} ${Nrepeat} ${Nfreq} c_sum_kin[1] c_sum_kin[2] c_sum_kin[3] c_sum_vir[1] c_sum_vir[2] c_sum_vir[3] v_area file stress_sum.dat
 
 dump            1 all custom ${dumpfreq} traj.sample.dump type id mol x y z vx vy vz
 
