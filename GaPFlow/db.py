@@ -490,6 +490,9 @@ class Database:
         """Get list of dtool README files for existing MD runs
         from a local directory.
 
+        The datasets are sorted by name (for datasets written by GaPFlow, by
+        creation time), independent of the order of the directory listing.
+
         Returns
         -------
         list
@@ -500,7 +503,8 @@ class Database:
             training_path = self.training_path
 
         readme_list = []
-        for ds in dtoolcore.iter_datasets_in_base_uri(training_path):
+        datasets = sorted(dtoolcore.iter_datasets_in_base_uri(training_path), key=lambda ds: ds.name)
+        for ds in datasets:
             rm = yaml.load(ds.get_readme_content())
             _check_readme_version(rm, source=ds.name)
             readme_list.append(rm)

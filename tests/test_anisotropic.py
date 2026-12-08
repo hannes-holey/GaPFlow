@@ -186,9 +186,10 @@ def test_database_mock_lateral(tmp_path):
     assert rm['schema_version'] == 2 and 'unit' not in rm['outputs']
     assert rm['outputs']['bottom']['zz'] == rm['outputs']['top']['zz']
 
+    # Datasets are loaded sorted by name, the mock dataset (time stamp) first
     reloaded = make_database(tmp_path)
-    np.testing.assert_array_equal(reloaded.lateral_mask, [False, True])
-    np.testing.assert_allclose(reloaded._Ytrain_lateral[1], db._Ytrain_lateral[1])
+    assert reloaded.lateral_mask.sum() == 1
+    np.testing.assert_allclose(reloaded._Ytrain_lateral[reloaded.lateral_mask][0], db._Ytrain_lateral[1])
 
 
 def test_pressure_difference_at_rest():
