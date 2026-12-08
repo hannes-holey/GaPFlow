@@ -399,14 +399,18 @@ def sanitize_gp(d):
     out = {}
     use_press_gp = 'press' in d.keys()
     use_shear_gp = 'shear' in d.keys()
+    use_lateral_gp = 'lateral' in d.keys()
 
     out['press_gp'] = bool(use_press_gp)
     out['shear_gp'] = bool(use_shear_gp)
+    out['lateral_gp'] = bool(use_lateral_gp)
 
     # Derived features are shared across all GP models (same _Xtest layout).
     out['derived_features'] = list(d.get('derived_features', []))
 
-    for sk, active in zip(['press', 'shear'], [use_press_gp, use_shear_gp]):
+    # press: wall normal stress (zz), shear: wall shear stresses (xz, yz),
+    # lateral: gap-averaged lateral normal stresses (xx, yy), optional
+    for sk, active in zip(['press', 'shear', 'lateral'], [use_press_gp, use_shear_gp, use_lateral_gp]):
         if active:
             out[sk] = {}
             ds = d[sk]
@@ -414,7 +418,9 @@ def sanitize_gp(d):
             out[sk]['fix_noise'] = bool(ds.get('fix_noise', True))
             out[sk]['max_steps'] = int(ds.get('max_steps', 5))
             out[sk]['pause_steps'] = int(ds.get('pause_steps', 1000))
-            out[sk]['active_learning'] = bool(ds.get('active_learning', True))
+            # The lateral stresses only monitor their variance by default, new MD runs are
+            # triggered by the wall stresses (all stresses are measured in every run)
+            out[sk]['active_learning'] = bool(ds.get('active_learning', sk != 'lateral'))
             out[sk]['similarity_check'] = bool(ds.get('similarity_check', False))
             out[sk]['allowed_skips'] = int(ds.get('allowed_skips', 0))
             out[sk]['pause_on_high_residual'] = bool(ds.get('pause_on_high_residual', False))
@@ -428,12 +434,17 @@ def sanitize_gp(d):
             out[sk]['tol_alpha'] = float(ds.get('tol_alpha', 2.))
 
             # For shear/2D: need to distinguish (x and y)
-            if sk == 'press':
+            if sk in ('press', 'lateral'):
                 out[sk]['active_dims'] = list(ds.get('active_dims', [0, 3]))
             elif sk == 'shear':
                 ds_ad = ds.get('active_dims', {})
                 out[sk]['active_dims_x'] = ds_ad.get('x', [0, 1, 3])
                 out[sk]['active_dims_y'] = ds_ad.get('y', [0, 2, 3])
+
+            # lateral: one GP for the mean (xx + yy) / 2, or separate GPs for xx and yy
+            if sk == 'lateral':
+                out[sk]['components'] = str(ds.get('components', 'mean'))
+                assert out[sk]['components'] in ['mean', 'separate']
 
     print_dict(out)
 

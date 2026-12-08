@@ -341,7 +341,15 @@ def _plot_single_frame_1d(ax, filename, frame=-1, disc=None):
     else:
         var_shear = None
 
-    _plot_sol_from_field_1d(sol, press, lower, upper, var_press, var_shear, ax=ax)
+    # Lateral normal stress, only written for anisotropic models
+    stress_xx, var_stress_xx = None, None
+    if 'stress_xx' in data.variables.keys():
+        stress_xx = np.asarray(data.variables['stress_xx'])[frame]
+    if 'stress_xx_var' in data.variables.keys():
+        var_stress_xx = np.asarray(data.variables['stress_xx_var'])[frame]
+
+    _plot_sol_from_field_1d(sol, press, lower, upper, var_press, var_shear, ax=ax,
+                            stress_xx=stress_xx, var_stress_xx=var_stress_xx)
 
 
 def _plot_sol_from_field_1d(q,
@@ -353,6 +361,8 @@ def _plot_sol_from_field_1d(q,
                             var_tol_press=None,
                             var_tol_shear=None,
                             ax=None,
+                            stress_xx=None,
+                            var_stress_xx=None,
                             ):
 
     if ax is None:
@@ -386,6 +396,15 @@ def _plot_sol_from_field_1d(q,
     if var_tol_press is not None:
         ax[1, 0].plot(x, pressure[(*s,)] + 1.96 * np.sqrt(var_tol_press), '--', color=color_p)
         ax[1, 0].plot(x, pressure[(*s,)] - 1.96 * np.sqrt(var_tol_press), '--', color=color_p)
+
+    # lateral normal stress (anisotropic models), in the pressure panel
+    if stress_xx is not None:
+        color_xx = 'C3'
+        if var_stress_xx is None:
+            ax[1, 0].plot(x, stress_xx[(*s,)], color=color_xx)
+        else:
+            _plot_gp(ax[1, 0], x, stress_xx[(*s,)], var_stress_xx[(*s,)], tol=None, color=color_xx)
+        ax[1, 0].legend(ax[1, 0].get_lines()[:1] + ax[1, 0].get_lines()[-1:], ['zz (wall)', 'xx (gap)'])
 
     # shear stress
     if var_shear is None:
