@@ -31,14 +31,8 @@ from datetime import datetime
 from collections import deque
 from muGrid import GlobalFieldCollection, FileIONetCDF
 
-from typing import Type
+from typing import Self, Type
 import numpy.typing as npt
-try:
-    # Py>=3.11
-    from typing import Self
-except ImportError:
-    # Py<=3.10
-    from typing_extensions import Self
 
 from . import __version__
 from .db import Database
