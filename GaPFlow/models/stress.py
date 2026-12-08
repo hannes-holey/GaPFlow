@@ -240,10 +240,13 @@ class WallStress(GaussianProcessSurrogate):
         """
         Output scaling factor used for normalization.
 
+        Common to both walls, because the two outputs share the kernel
+        (amplitude, length scales and noise) and the predictive variance.
+
         Returns
         -------
         jax.Array
-            Scalar-like array representing the maximum of selected Y scales.
+            Scalar, the larger of the scales of the lower and upper wall.
         """
         indices = jnp.array([self._out_index + 1,
                              self._out_index + 7], dtype=int)
@@ -253,17 +256,20 @@ class WallStress(GaussianProcessSurrogate):
     @property
     def Yshift(self) -> JAXArray:
         """
-        Output scaling factor used for normalization.
+        Output shift used for normalization.
+
+        One per wall: the shift is the prior mean of the zero-mean GP, which
+        differs between the walls.
 
         Returns
         -------
         jax.Array
-            Scalar-like array representing the maximum of selected Y scales.
+            Shifts of the lower and upper wall, shape (2,).
         """
         indices = jnp.array([self._out_index + 1,
                              self._out_index + 7], dtype=int)
 
-        return jnp.max(self.database.Y_shift[indices])
+        return self.database.Y_shift[indices]
 
     @property
     def Yerr(self) -> JAXArray:
