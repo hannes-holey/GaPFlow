@@ -666,6 +666,12 @@ class GaussianProcessSurrogate:
             cooldown = above_tolerance(residuals, tol=1e-3) and self.pause_on_high_residual
         pause_acquisition = after_failed_attempt or cooldown
 
+        if (not self.use_active_learning or pause_acquisition) and compute_var and predictor \
+                and (residuals or self.tolerance_protocol == 'rtol_delta'):
+            # Monitoring only (no active learning, or paused): compare the variance with
+            # the tolerance (written to the GP history), without new MD runs
+            self.variance_tol = self._get_tolerance(m, residuals)
+
         if self.use_active_learning \
                 and predictor \
                 and not pause_acquisition:
