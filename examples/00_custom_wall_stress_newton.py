@@ -79,7 +79,7 @@ problem.run()
 # %%
 
 
-ref_problem = Problem.from_string(build_config(config, **{'implicit_solver.equations.reynolds': True}))
+ref_problem = Problem.from_string(build_config(config,))
 
 ref_problem.run()
 
@@ -97,3 +97,4 @@ ax1.legend()
 ax1.set_xlabel("x")
 
 
+fig.show()

@@ -31,7 +31,7 @@ import pytest
 
 from GaPFlow.problem import Problem
 from GaPFlow.viz import evaluate_quadfield_on_nodes, plot_quadfield_on_nodes
-from GaPFlow.solver_implicit.fieldspec import patch_registry_for_gp
+from GaPFlow.solver_implicit.fieldspec import override_registry_for_gp, QUAD_FIELD_REGISTRY
 
 
 # 2D implicit-solver config: 8x10 parabolic gap, V_bot=2 (yz Couette driver),
@@ -185,13 +185,14 @@ def test_tau_yz_bot_custom_matches_internal_field(tmp_path):
     p.set_custom_wall_stress(custom_wall_stress)
     p.run()
 
-    patch_registry_for_gp(custom_yz=True)
+    reg_pref = p.solver.quad_field_registry.copy()
+    override_registry_for_gp(p.solver.quad_field_registry, custom_yz=True)
     try:
         tau_yz_bot = evaluate_quadfield_on_nodes(p, 'tau_yz_bot')
         ref = p.wall_stress_yz._WallStress__field.pg[3][1:-1, 1:-1]
         np.testing.assert_allclose(tau_yz_bot, ref, rtol=1e-10, atol=0)
     finally:
-        patch_registry_for_gp()   # reset registry args to defaults
+        p.solver.quad_field_registry = reg_pref
 
 
 # ---------------------------------------------------------------------------

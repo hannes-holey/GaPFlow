@@ -25,7 +25,7 @@ license-files = [
 	"GaPFlow/_vendor/lammps/LICENSE",
 ]
 
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 dynamic = ["version"]
 dependencies = [
 	"muGrid>=0.105.0",
@@ -40,10 +40,12 @@ dependencies = [
 	"matplotlib",
 	"polars",
 	"ruamel.yaml",
-	"ase", 
+	"ase",
 	"moltemplate",
 	"ContactMechanics>=1.8.0",
-	"IPython"
+	"IPython",
+	"jax-autovmap>=0.3.0",
+	"soldis>=0.1.0",
 ]
 
 [project.optional-dependencies]
@@ -97,3 +99,6 @@ sdist.include = [
 [tool.setuptools_scm]
 version_scheme = "guess-next-dev"
 local_scheme = "dirty-tag"
+
+[tool.uv.sources]
+soldis = { git = "ssh://git@github.com/sannant/soldis.git", branch = "feat/nonsymmetric" }
