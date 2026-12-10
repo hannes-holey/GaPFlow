@@ -766,8 +766,19 @@ def build_template(args):
                            "moltemplate_files/system.lt"
                            ]
 
-    subprocess.run(moltemplate_command, shell=False,
-                   stdout=subprocess.DEVNULL,
-                   stderr=subprocess.DEVNULL)
+    result = subprocess.run(moltemplate_command, shell=False,
+                            stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT,
+                            text=True)
+
+    # A successful run always writes output_ttree. moltemplate writes its messages (also on
+    # success) to stderr; on failure, keep them in a log file.
+    if result.returncode != 0 or not os.path.isdir('output_ttree'):
+        log = os.path.abspath('moltemplate.log')
+        with open(log, 'w') as f:
+            f.write(result.stdout)
+        raise RuntimeError(
+            f"moltemplate failed (exit code {result.returncode}), see its output in {log}. "
+            f"Command: {' '.join(moltemplate_command)}")
 
     # write_restart(restart_file)

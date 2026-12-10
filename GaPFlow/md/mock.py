@@ -96,6 +96,7 @@ class Mock(MolecularDynamics):
         tau_bot = stress_bottom(X[:3], X[3:6], U, V, eta, zeta, slip) + noise_s0
         tau_top = stress_top(X[:3], X[3:6], U, V, eta, zeta, slip) + noise_s1
         press = eos_pressure(X[0:1], self.prop) + noise_p
+        self._press = press
 
         Y = jnp.hstack([press, tau_bot, tau_top]).T
         Ye = jnp.array([
@@ -107,3 +108,10 @@ class Mock(MolecularDynamics):
         ])
 
         return X, Y, Ye
+
+    def read_lateral_output(self, X):
+        """Isotropic fluid: the lateral normal stresses equal the (noisy) pressure."""
+        Ylat = jnp.full(2, self._press[0])
+        Ylat_err = jnp.full(2, self.noise[0])
+
+        return Ylat, Ylat_err

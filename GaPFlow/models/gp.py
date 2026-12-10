@@ -187,13 +187,13 @@ class GaussianProcessSurrogate:
     @property
     @abc.abstractmethod
     def Yscale(self):
-        """Observations scaling factor."""
+        """Observations scaling factor, common to all outputs (they share the kernel)."""
         raise NotImplementedError
 
     @property
     @abc.abstractmethod
     def Yshift(self):
-        """Observations shift."""
+        """Observations shift: a scalar, or one value per output."""
         raise NotImplementedError
 
     @property
@@ -427,9 +427,7 @@ class GaussianProcessSurrogate:
         else:
             m = _repredict_mean(self.gp, self._cache, self.Xtest)
 
-        predictive_mean = m.reshape(-1, *self.solution.shape[-2:]).squeeze() * self.Yscale + self.Yshift
-
-        return predictive_mean
+        return self._denormalize_mean(m)
 
     def _infer_mean_var(self) -> Tuple[JAXArray, JAXArray]:
         """Infer mean and variance for new test inputs.
@@ -450,10 +448,15 @@ class GaussianProcessSurrogate:
         else:
             m, v = _repredict_mean_var(self.gp, self._cache, self.Xtest)
 
-        predictive_mean = m.reshape(-1, *self.solution.shape[-2:]).squeeze() * self.Yscale + self.Yshift
+        predictive_mean = self._denormalize_mean(m)
         predictive_var = v.reshape(-1, *self.solution.shape[-2:]).squeeze() * self.Yscale**2
 
         return predictive_mean, predictive_var
+
+    def _denormalize_mean(self, m: JAXArray) -> JAXArray:
+        """Predictive mean in physical units, on the grid; each output with its own shift."""
+        m = m.reshape(-1, *self.solution.shape[-2:])
+        return (m * self.Yscale + jnp.reshape(self.Yshift, (-1, 1, 1))).squeeze()
 
     def _infer(self,
                compute_var: bool = True) -> Tuple[JAXArray, JAXArray]:
@@ -665,6 +668,12 @@ class GaussianProcessSurrogate:
         else:
             cooldown = above_tolerance(residuals, tol=1e-3) and self.pause_on_high_residual
         pause_acquisition = after_failed_attempt or cooldown
+
+        if (not self.use_active_learning or pause_acquisition) and compute_var and predictor \
+                and (residuals or self.tolerance_protocol == 'rtol_delta'):
+            # Monitoring only (no active learning, or paused): compare the variance with
+            # the tolerance (written to the GP history), without new MD runs
+            self.variance_tol = self._get_tolerance(m, residuals)
 
         if self.use_active_learning \
                 and predictor \

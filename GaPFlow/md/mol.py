@@ -23,7 +23,7 @@
 #
 
 from .base import MolecularDynamics
-from .utils import read_output_files, read_output_files_X
+from .utils import read_output_files, read_output_files_X, read_gap_stress, read_wall_outputs
 from .moltemplate import write_template, build_template
 
 import numpy as np
@@ -40,6 +40,8 @@ class GoldAlkane(MolecularDynamics):
     """
 
     name = 'mol'
+    stress_unit = 'g/mol/A/fs^2'
+    _stress_scale = sci.calorie * 1e-4  # from kcal/mol/A^3 (LAMMPS real units)
 
     def __init__(self, params):
         """Constructor.
@@ -100,9 +102,18 @@ class GoldAlkane(MolecularDynamics):
         self._X = X
 
     def read_output(self):
-        sf = sci.calorie * 1e-4  # from kcal/mol/A^3 to g/mol/A/fs^2
-
         X = read_output_files_X(self._X)
-        Y, Ye = read_output_files(sf=sf)
+        Y, Ye = read_output_files(sf=self._stress_scale)
 
         return X, Y, Ye
+
+    def read_wall_output(self, Y, Ye):
+        return read_wall_outputs(sf=self._stress_scale)
+
+    def read_lateral_output(self, X):
+        """Gap averages of the lateral normal stresses, if the sampling run wrote
+        the stress sums (stress_sum.dat, see examples/lmp/mol/static/in.run.sample.lmp)."""
+        if not os.path.exists('stress_sum.dat'):
+            return super().read_lateral_output(X)
+
+        return read_gap_stress(float(X[3]))

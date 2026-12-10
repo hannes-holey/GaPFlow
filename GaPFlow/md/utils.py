@@ -25,6 +25,8 @@ import numpy as np
 from scipy.signal import find_peaks
 from scipy.constants import N_A
 
+from ..db import wall_outputs_to_Y
+
 
 def _get_MPI_grid(Natoms, size, max_cpu, atoms_per_core=1000):
     """Estimate a suitable MPI processor grid.
@@ -121,78 +123,99 @@ def sanitize_num_cpus(n, max_cpu):
     return n
 
 
+def read_wall_outputs(fname='stress_wall.dat', sf=1.):
+    """Mean and standard error of the stresses on each wall.
+
+    Parameters
+    ----------
+    fname : str, optional
+        Time series of the wall stresses (fix ave/time). Columns: step, normal
+        pressure (lower wall), xz shear stress (lower), pressure (upper), xz
+        shear stress (upper), and in 2D the yz shear stresses (lower, upper).
+    sf : float, optional
+        Scale factor to the stress unit of GaPFlow.
+
+    Returns
+    -------
+    dict
+        For 'bottom' and 'top', a dict with the components 'zz' (normal pressure,
+        positive in compression), 'xz' and 'yz' (zero in 1D), each a dict with
+        'mean' and 'stderr' (the layout of README schema version 2).
+    """
+    md_data = np.loadtxt(fname, ndmin=2) * sf
+    columns = {'bottom': {'zz': 1, 'xz': 2, 'yz': 5}, 'top': {'zz': 3, 'xz': 4, 'yz': 6}}
+
+    out = {}
+    for wall, components in columns.items():
+        out[wall] = {}
+        for name, col in components.items():
+            if col < md_data.shape[1]:
+                timeseries = md_data[:, col]
+                out[wall][name] = {'mean': float(np.mean(timeseries)),
+                                   'stderr': float(np.sqrt(variance_of_mean(timeseries)))}
+            else:
+                out[wall][name] = {'mean': 0., 'stderr': 0.}
+
+    return out
+
+
 def read_output_files(fname='stress_wall.dat', sf=1.):
+    """The 13 GaPFlow outputs and their standard errors from the wall stress time series
+    (see ``read_wall_outputs`` and ``GaPFlow.db.wall_outputs_to_Y``)."""
+    return wall_outputs_to_Y(read_wall_outputs(fname, sf))
 
-    md_data = np.loadtxt(fname) * sf
 
-    Y = np.zeros((13,))
-    Yerr = np.zeros((13,))
+def read_gap_stress(gap_height,
+                    fname='stress_sum.dat',
+                    density_file='profile.dens.fluid.dat',
+                    vx_file='profile.vx.fluid.dat',
+                    vy_file='profile.vy.fluid.dat'):
+    """Gap-averaged lateral normal stresses (xx, yy) of the fluid in GaPFlow units.
 
-    if md_data.shape[1] == 5:
-        # 1D
-        # timeseries
-        pressL_t = md_data[:, 1]
-        pressU_t = md_data[:, 3]
-        tauL_t = md_data[:, 2]
-        tauU_t = md_data[:, 4]
+    The gap average is the sum of the per-atom stresses (times volume) of all
+    fluid atoms, divided by the area and the gap height, i.e. the lateral force
+    per width carried by the fluid divided by the gap height. The kinetic part
+    of the per-atom stress includes the streaming velocity, whose contribution
+    (the z-integral of density times velocity squared) is removed from the mean.
 
-        # mean
-        pressL = np.mean(pressL_t)
-        pressU = np.mean(pressU_t)
-        tauL = np.mean(tauL_t)
-        tauU = np.mean(tauU_t)
+    Parameters
+    ----------
+    gap_height : float
+        Measured gap height (A).
+    fname : str, optional
+        Time series of the sums of the kinetic and virial parts of the per-atom
+        stresses (atm A^3) over all fluid atoms (columns: step, kinetic xx, yy, zz,
+        virial xx, yy, zz, area).
+    density_file, vx_file, vy_file : str, optional
+        z profiles (fix ave/chunk) of the fluid density (g/cm^3) and velocities (A/fs).
 
-        # variance of mean
-        pL_err = variance_of_mean(pressL_t)
-        pU_err = variance_of_mean(pressU_t)
-        tauxzL_err = variance_of_mean(tauL_t)
-        tauxzU_err = variance_of_mean(tauU_t)
+    Returns
+    -------
+    numpy.ndarray
+        Gap averages of the lateral normal stresses (xx, yy), positive in compression.
+    numpy.ndarray
+        Their standard errors.
+    """
+    unit = 1e-3 / N_A / 1e-10 / 1e-30  # g/mol/A/fs^2 in Pa
+    atm = 101325. / unit
 
-        # fill into buffer
-        Y[0] = (pressL + pressU) / 2.
-        Y[5] = tauL
-        Y[11] = tauU
-        Yerr[0] = np.sqrt((pL_err + pU_err) / 2.)
-        Yerr[5] = np.sqrt(tauxzL_err)
-        Yerr[11] = np.sqrt(tauxzU_err)
+    sums = np.loadtxt(fname, ndmin=2)
+    area = sums[0, -1]
 
-    elif md_data.shape[1] == 7:
-        # 2D
-        # timeseries data
-        pressL_t = md_data[:, 1]
-        pressU_t = md_data[:, 3]
-        tauxzL_t = md_data[:, 2]
-        tauxzU_t = md_data[:, 4]
-        tauyzL_t = md_data[:, 5]
-        tauyzU_t = md_data[:, 6]
+    z, _, dens = np.loadtxt(density_file, unpack=True, skiprows=4)[1:]
+    vx = np.loadtxt(vx_file, skiprows=4)[:, 3]
+    vy = np.loadtxt(vy_file, skiprows=4)[:, 3]
+    density = dens * N_A * 1e-24  # from g/cm^3 to g/mol/A^3
+    dz = z[1] - z[0]
 
-        # mean
-        pressL = np.mean(pressL_t)
-        pressU = np.mean(pressU_t)
-        tauxzL = np.mean(tauxzL_t)
-        tauxzU = np.mean(tauxzU_t)
-        tauyzL = np.mean(tauyzL_t)
-        tauyzU = np.mean(tauyzU_t)
-
-        # variance of mean
-        pL_err = variance_of_mean(pressL_t)
-        pU_err = variance_of_mean(pressU_t)
-        tauxzL_err = variance_of_mean(tauxzL_t)
-        tauxzU_err = variance_of_mean(tauxzU_t)
-        tauyzL_err = variance_of_mean(tauyzL_t)
-        tauyzU_err = variance_of_mean(tauyzU_t)
-
-        # fill into buffer
-        Y[0] = (pressL + pressU) / 2.
-        Y[4] = tauyzL
-        Y[5] = tauxzL
-        Y[10] = tauyzU
-        Y[11] = tauxzU
-        Yerr[0] = np.sqrt((pL_err + pU_err) / 2.)
-        Yerr[4] = np.sqrt(tauyzL_err)
-        Yerr[5] = np.sqrt(tauxzL_err)
-        Yerr[10] = np.sqrt(tauyzU_err)
-        Yerr[11] = np.sqrt(tauxzU_err)
+    Y = np.zeros(2)
+    Yerr = np.zeros(2)
+    for i, v in enumerate((vx, vy)):
+        # LAMMPS stress is negative under compression
+        timeseries = -(sums[:, 1 + i] + sums[:, 4 + i]) / (area * gap_height) * atm
+        streaming = np.sum(density * v**2) * dz / gap_height
+        Y[i] = np.mean(timeseries) - streaming
+        Yerr[i] = np.sqrt(variance_of_mean(timeseries))
 
     return Y, Yerr
 

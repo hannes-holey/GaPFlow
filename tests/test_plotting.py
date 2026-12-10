@@ -25,7 +25,7 @@
 import os
 
 from GaPFlow import Problem
-from GaPFlow.viz.plotting import _plot_height_1d, _plot_height_2d, _plot_multiple_frames_1d, plot_frame
+from GaPFlow.viz.plotting import _plot_height_1d, _plot_height_2d, _plot_multiple_frames_1d, plot_frame, plot_history
 
 
 def test_plot_1d(tmp_path):
@@ -151,3 +151,30 @@ properties:
     # Just check that plotting does not raise any error
     fname = os.path.join(myProblem.outdir, 'sol.nc')
     plot_frame([fname, ], dim=2, show=False)
+
+
+def test_plot_history_lateral(tmp_path):
+    """Lateral stress GPs get their own columns, models without files none."""
+    import matplotlib.pyplot as plt
+
+    history = tmp_path / 'history.csv'
+    history.write_text('time,ekin,residual,vsound\n0,1,1,1\n1,2,0.1,1\n')
+
+    gp_files = {key: [] for key in ('zz', 'xz', 'yz', 'lat', 'xx', 'yy')}
+    for key in ('zz', 'xz', 'lat'):
+        f = tmp_path / f'gp_{key}.csv'
+        f.write_text('step,database_size,maximum_variance,variance_tol,objective\n0,5,1,2,3\n10,6,0.5,2,2\n')
+        gp_files[key] = [str(f)]
+
+    plot_history([str(history)], gp_files, show=False)
+
+    fig = plt.gcf()
+    titles = [ax.get_title() for ax in fig.axes if ax.get_title()]
+    assert titles == ['zz', 'xz', 'lat']
+    assert len(fig.axes) == 3 * 4
+
+    # Variance axes: zz and lat share a scale, xz does not
+    var_zz, var_xz, var_lat = fig.axes[5], fig.axes[6], fig.axes[7]
+    assert var_lat.get_shared_y_axes().joined(var_zz, var_lat)
+    assert not var_xz.get_shared_y_axes().joined(var_zz, var_xz)
+    plt.close(fig)

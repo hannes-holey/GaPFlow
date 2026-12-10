@@ -92,28 +92,36 @@ def plot_history(file_list,
     file_list : list
         List of CSV files
     gp_files : dict
-        Dicitonary with list of CSV files for each GP model (zz, xz, yz)
+        Dictionary with list of CSV files for each GP model, keyed by its output
+        (zz, xz, yz and the lateral stresses lat, xx, yy). Models without files are skipped.
+        The variances of the normal stress models (zz, lat, xx, yy) share one y-axis,
+        those of the shear stress models (xz, yz) another.
     show : bool, optional
         Flag for plt.show() (the default is True)
     """
 
-    ncol = 1
+    gp_files = {key: flist for key, flist in gp_files.items() if len(flist) > 0}
+    ncol = 1 + len(gp_files)
 
-    for v in gp_files.values():
-        if len(v) > 0:
-            ncol += 1
-
-    fig, ax = plt.subplots(3, ncol, figsize=(ncol * 4, 9), sharex='col')
+    fig, ax = plt.subplots(3, ncol, figsize=(ncol * 4, 9), sharex='col', squeeze=False)
 
     for file in file_list:
-        _plot_history(ax[:, 0] if ncol > 1 else ax, file)
+        _plot_history(ax[:, 0], file)
 
-    col = 1
-    for key, flist in gp_files.items():
+    # Normal stresses (wall and lateral) and shear stresses share the scale of their variances
+    groups = {'zz': 'normal', 'lat': 'normal', 'xx': 'normal', 'yy': 'normal', 'xz': 'shear', 'yz': 'shear'}
+    first_in_group = {}
+
+    for col, (key, flist) in enumerate(gp_files.items(), start=1):
+        ax[0, col].set_title(key)
         for i, f in enumerate(flist):
-            ax[0, col].set_title(key)
             _plot_gp_history(ax[:, col], f, i)
-        col += 1
+
+        group = groups.get(key, key)
+        if group in first_in_group:
+            ax[1, col].sharey(first_in_group[group])
+        else:
+            first_in_group[group] = ax[1, col]
 
     if show:
         plt.show()
@@ -341,7 +349,15 @@ def _plot_single_frame_1d(ax, filename, frame=-1, disc=None):
     else:
         var_shear = None
 
-    _plot_sol_from_field_1d(sol, press, lower, upper, var_press, var_shear, ax=ax)
+    # Lateral normal stress, only written for anisotropic models
+    stress_xx, var_stress_xx = None, None
+    if 'stress_xx' in data.variables.keys():
+        stress_xx = np.asarray(data.variables['stress_xx'])[frame]
+    if 'stress_xx_var' in data.variables.keys():
+        var_stress_xx = np.asarray(data.variables['stress_xx_var'])[frame]
+
+    _plot_sol_from_field_1d(sol, press, lower, upper, var_press, var_shear, ax=ax,
+                            stress_xx=stress_xx, var_stress_xx=var_stress_xx)
 
 
 def _plot_sol_from_field_1d(q,
@@ -353,6 +369,8 @@ def _plot_sol_from_field_1d(q,
                             var_tol_press=None,
                             var_tol_shear=None,
                             ax=None,
+                            stress_xx=None,
+                            var_stress_xx=None,
                             ):
 
     if ax is None:
@@ -386,6 +404,15 @@ def _plot_sol_from_field_1d(q,
     if var_tol_press is not None:
         ax[1, 0].plot(x, pressure[(*s,)] + 1.96 * np.sqrt(var_tol_press), '--', color=color_p)
         ax[1, 0].plot(x, pressure[(*s,)] - 1.96 * np.sqrt(var_tol_press), '--', color=color_p)
+
+    # lateral normal stress (anisotropic models), in the pressure panel
+    if stress_xx is not None:
+        color_xx = 'C3'
+        if var_stress_xx is None:
+            ax[1, 0].plot(x, stress_xx[(*s,)], color=color_xx)
+        else:
+            _plot_gp(ax[1, 0], x, stress_xx[(*s,)], var_stress_xx[(*s,)], tol=None, color=color_xx)
+        ax[1, 0].legend(ax[1, 0].get_lines()[:1] + ax[1, 0].get_lines()[-1:], ['zz (wall)', 'xx (gap)'])
 
     # shear stress
     if var_shear is None:
