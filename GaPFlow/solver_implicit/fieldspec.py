@@ -255,7 +255,9 @@ _DEFAULT_REGISTRY_ARGS = {
 }
 
 
-def patch_registry_for_gp(pressure: bool = True,
+def override_registry_for_gp(
+                          registry: dict,
+                          pressure: bool = True,
                           wall_stress_xz: bool = False,
                           wall_stress_yz: bool = False,
                           custom_xz: bool = False,
@@ -263,7 +265,7 @@ def patch_registry_for_gp(pressure: bool = True,
                           custom_eps: bool = False,
                           custom_rho_eff: bool = False) -> None:
     for name, args in _DEFAULT_REGISTRY_ARGS.items():
-        QUAD_FIELD_REGISTRY[name]['args'] = list(args)
+        registry[name]['args'] = list(args)
     for active, block in [
         (pressure, _GP_ARGS_PRESSURE),
         (wall_stress_xz, _GP_ARGS_WALL_STRESS_XZ),
@@ -275,13 +277,17 @@ def patch_registry_for_gp(pressure: bool = True,
     ]:
         if active:
             for name, args in block.items():
-                QUAD_FIELD_REGISTRY[name]['args'] = args
+                registry[name]['args'] = args
 
-def patch_registry_for_custom_models(custom_models) -> None:
+
+
+
+def registry_overrides_for_custom_models(custom_models) -> dict:
+    registry = {}
     if "wall_stress" in custom_models.keys():
         _ARGS_WALLSTRESS = ['rho', 'theta', 'jx', 'jy', 'h', 'dh_dx', 'dh_dx', 'U_bot' , 'U_top', 'V_bot', 'V_top']
 
-        QUAD_FIELD_REGISTRY.update({
+        registry.update({
         # fluid wall stress xz
         'tau_xz': {'type': 'computed', 'source': 'custom_models["wall_stress"].tau_xz', 'args': _ARGS_WALLSTRESS},
         'dtau_xz_drho': {'type': 'computed', 'source': 'custom_models["wall_stress"].dtau_xz_drho', 'args': _ARGS_WALLSTRESS},
@@ -308,3 +314,4 @@ def patch_registry_for_custom_models(custom_models) -> None:
 
         # Optional Computed properties at the bottom : fluid velocities , slip velocities
         })
+    return registry
