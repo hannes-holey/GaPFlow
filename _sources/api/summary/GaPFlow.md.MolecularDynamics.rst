@@ -15,7 +15,9 @@
    
       ~MolecularDynamics.__init__
       ~MolecularDynamics.build_input_files
+      ~MolecularDynamics.read_lateral_output
       ~MolecularDynamics.read_output
+      ~MolecularDynamics.read_wall_output
       ~MolecularDynamics.run
    
    
@@ -27,6 +29,7 @@
    .. autosummary::
    
       ~MolecularDynamics.dtool_basepath
+      ~MolecularDynamics.stress_unit
       ~MolecularDynamics.params
       ~MolecularDynamics.main_file
       ~MolecularDynamics.num_worker

@@ -54,7 +54,7 @@
     <link rel="prev" title="4. Dynamics of highly confined fluids" href="04_confined_fluids.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="1.1.1.dev31" />
+  <meta name="docsearch:version" content="1.2.1.dev11" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -401,7 +401,7 @@
 <p>The previous example dealt with the confined fluid close to equilibrium. The flow was induced by small perturbations out of equilibrium to eventually restore the equilibrium state. Now we look at a nonequilibrium case, where the movement of the walls constantly drives the fluid. This situation is commonly found in lubrication. In this tutorial, we’ll look at a journal bearing simulation defined by the following YAML input.</p>
 <div class="cell docutils container">
 <div class="cell_input docutils container">
-<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">journal_input</span> <span class="o">=</span> <span class="s2">&quot;&quot;&quot;</span>
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">journal_input</span> <span class="o">=</span> <span class="s2">"""</span>
 <span class="s2">options:</span>
 <span class="s2">    output: data/journal</span>
 <span class="s2">    write_freq: 100</span>
@@ -411,10 +411,10 @@
 <span class="s2">    dy: 1.</span>
 <span class="s2">    Nx: 100</span>
 <span class="s2">    Ny: 1</span>
-<span class="s2">    xE: [&#39;P&#39;, &#39;P&#39;, &#39;P&#39;]</span>
-<span class="s2">    xW: [&#39;P&#39;, &#39;P&#39;, &#39;P&#39;]</span>
-<span class="s2">    yS: [&#39;P&#39;, &#39;P&#39;, &#39;P&#39;]</span>
-<span class="s2">    yN: [&#39;P&#39;, &#39;P&#39;, &#39;P&#39;]</span>
+<span class="s2">    xE: ['P', 'P', 'P']</span>
+<span class="s2">    xW: ['P', 'P', 'P']</span>
+<span class="s2">    yS: ['P', 'P', 'P']</span>
+<span class="s2">    yN: ['P', 'P', 'P']</span>
 <span class="s2">geometry:</span>
 <span class="s2">    type: journal</span>
 <span class="s2">    CR: 1.e-2</span>
@@ -436,7 +436,7 @@
 <span class="s2">    T0: 323.15</span>
 <span class="s2">    C1: 3.5e12</span>
 <span class="s2">    C2: 1.23</span>
-<span class="s2">&quot;&quot;&quot;</span>
+<span class="s2">"""</span>
 </pre></div>
 </div>
 </div>
@@ -508,7 +508,7 @@
 *                  PROBLEM SETUP COMPLETED                  *
 *************************************************************
                                                              
-     Writing output into: data/2026-07-20_145935_journal
+     Writing output into: data/2026-12-10_150846_journal
 </pre></div>
 </div>
 </div>
@@ -521,7 +521,7 @@
 </div>
 </div>
 <div class="cell_output docutils container">
-<img alt="../_images/4c12dd73193c8054d830baaa221fbd7a76c00b7b170445ac88558e7250b9fea5.png" src="../_images/4c12dd73193c8054d830baaa221fbd7a76c00b7b170445ac88558e7250b9fea5.png" />
+<img alt="../_images/d9ce84c07cdd0ba8609810e9b5c49d07c45e813fbc245e952846e9b9fa92cf90.png" src="../_images/d9ce84c07cdd0ba8609810e9b5c49d07c45e813fbc245e952846e9b9fa92cf90.png" />
 </div>
 </div>
 <p>Before we run the simulation, let us unpack the different sections of the YAML file.</p>
@@ -537,7 +537,7 @@
 </div>
 <p>The <code class="docutils literal notranslate"><span class="pre">geometry</span></code> section defines the lubrication problem. It specifies the type of the height profile and the velocities of the walls. Here we look at a journal bearing geometry which can be defined by the nondimensional parameters <span class="math notranslate nohighlight">\(\epsilon\)</span> and <span class="math notranslate nohighlight">\(\mathrm{CR}\)</span>:</p>
 <div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">geometry</span><span class="p">:</span>
-<span class="w">    </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">journal</span><span class="w"> </span><span class="c1"># &#39;bearing&#39; type</span>
+<span class="w">    </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">journal</span><span class="w"> </span><span class="c1"># 'bearing' type</span>
 <span class="w">    </span><span class="nt">CR</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1.e-2</span><span class="w">     </span><span class="c1"># clearance ratio</span>
 <span class="w">    </span><span class="nt">eps</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.7</span><span class="w">      </span><span class="c1"># eccentricity</span>
 <span class="w">    </span><span class="nt">U</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.1</span><span class="w">        </span><span class="c1"># X velocity of the lower wall</span>
@@ -550,10 +550,10 @@
 <span class="w">    </span><span class="nt">Ly</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1.</span><span class="w">              </span><span class="c1"># Length in Y: here 1D so irrelevant</span>
 <span class="w">    </span><span class="nt">Nx</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">100</span><span class="w">             </span><span class="c1"># Number of cells in X</span>
 <span class="w">    </span><span class="nt">Ny</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span><span class="w">               </span><span class="c1"># Number of cells in Y</span>
-<span class="w">    </span><span class="nt">xE</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">&#39;P&#39;</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">&#39;P&#39;</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">&#39;P&#39;</span><span class="p p-Indicator">]</span><span class="w"> </span><span class="c1"># BC in x direction (East) for [density, fluxX, fluxY]; &#39;P&#39; = periodic (other &#39;D&#39; = Dirichlet, &#39;N&#39; = Neumann)</span>
-<span class="w">    </span><span class="nt">xW</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">&#39;P&#39;</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">&#39;P&#39;</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">&#39;P&#39;</span><span class="p p-Indicator">]</span><span class="w"> </span><span class="c1"># BC in x direction (West) for [density, fluxX, fluxY]; &#39;P&#39; = periodic (other &#39;D&#39; = Dirichlet, &#39;N&#39; = Neumann)</span>
-<span class="w">    </span><span class="nt">yS</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">&#39;P&#39;</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">&#39;P&#39;</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">&#39;P&#39;</span><span class="p p-Indicator">]</span><span class="w"> </span><span class="c1"># BC in y direction (South) for [density, fluxX, fluxY]; &#39;P&#39; = periodic (other &#39;D&#39; = Dirichlet, &#39;N&#39; = Neumann)</span>
-<span class="w">    </span><span class="nt">yN</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">&#39;P&#39;</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">&#39;P&#39;</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">&#39;P&#39;</span><span class="p p-Indicator">]</span><span class="w"> </span><span class="c1"># BC in y direction (North) for [density, fluxX, fluxY]; &#39;P&#39; = periodic (other &#39;D&#39; = Dirichlet, &#39;N&#39; = Neumann)</span>
+<span class="w">    </span><span class="nt">xE</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">'P'</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">'P'</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">'P'</span><span class="p p-Indicator">]</span><span class="w"> </span><span class="c1"># BC in x direction (East) for [density, fluxX, fluxY]; 'P' = periodic (other 'D' = Dirichlet, 'N' = Neumann)</span>
+<span class="w">    </span><span class="nt">xW</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">'P'</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">'P'</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">'P'</span><span class="p p-Indicator">]</span><span class="w"> </span><span class="c1"># BC in x direction (West) for [density, fluxX, fluxY]; 'P' = periodic (other 'D' = Dirichlet, 'N' = Neumann)</span>
+<span class="w">    </span><span class="nt">yS</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">'P'</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">'P'</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">'P'</span><span class="p p-Indicator">]</span><span class="w"> </span><span class="c1"># BC in y direction (South) for [density, fluxX, fluxY]; 'P' = periodic (other 'D' = Dirichlet, 'N' = Neumann)</span>
+<span class="w">    </span><span class="nt">yN</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">'P'</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">'P'</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">'P'</span><span class="p p-Indicator">]</span><span class="w"> </span><span class="c1"># BC in y direction (North) for [density, fluxX, fluxY]; 'P' = periodic (other 'D' = Dirichlet, 'N' = Neumann)</span>
 </pre></div>
 </div>
 <p>Note that 1D simulations like this one should always use periodic BCs in the perpendicular direction (here y).
@@ -591,7 +591,7 @@ If we wanted to use Dirichlet BCs, we would also need to specify the values to w
 <span class="kn">from</span><span class="w"> </span><span class="nn">copy</span><span class="w"> </span><span class="kn">import</span> <span class="n">deepcopy</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">GaPFlow.models.pressure</span><span class="w"> </span><span class="kn">import</span> <span class="n">eos_pressure</span>
 
-<span class="n">props</span> <span class="o">=</span> <span class="p">{</span><span class="s1">&#39;EOS&#39;</span><span class="p">:</span> <span class="s1">&#39;DH&#39;</span><span class="p">}</span> 
+<span class="n">props</span> <span class="o">=</span> <span class="p">{</span><span class="s1">'EOS'</span><span class="p">:</span> <span class="s1">'DH'</span><span class="p">}</span> 
 <span class="n">props</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">rho0</span><span class="o">=</span><span class="mf">877.7007</span><span class="p">,</span> <span class="n">P0</span><span class="o">=</span><span class="mf">101325.</span><span class="p">,</span> <span class="n">C1</span><span class="o">=</span><span class="mf">3.5e8</span><span class="p">,</span> <span class="n">C2</span><span class="o">=</span><span class="mf">1.23</span><span class="p">)</span> <span class="c1"># default values</span>
 <span class="n">props_comp</span> <span class="o">=</span> <span class="n">deepcopy</span><span class="p">(</span><span class="n">props</span><span class="p">)</span>
 <span class="n">props</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">C1</span><span class="o">=</span><span class="mf">3.5e12</span><span class="p">)</span>
@@ -603,18 +603,18 @@ If we wanted to use Dirichlet BCs, we would also need to specify the values to w
 <span class="n">p_comp</span> <span class="o">=</span> <span class="n">eos_pressure</span><span class="p">(</span><span class="n">dens</span><span class="p">,</span> <span class="n">props_comp</span><span class="p">)</span>
 <span class="n">p_incomp</span> <span class="o">=</span> <span class="n">eos_pressure</span><span class="p">(</span><span class="n">dens</span><span class="p">,</span> <span class="n">props</span><span class="p">)</span>
 
-<span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">dens</span><span class="p">,</span> <span class="n">p_comp</span><span class="p">,</span>  <span class="s1">&#39;-&#39;</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">&#39;compressible&#39;</span><span class="p">)</span>
-<span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">dens</span><span class="p">,</span> <span class="n">p_incomp</span><span class="p">,</span> <span class="s1">&#39;-&#39;</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">&#39;&quot;incompressible&quot;&#39;</span><span class="p">)</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">dens</span><span class="p">,</span> <span class="n">p_comp</span><span class="p">,</span>  <span class="s1">'-'</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'compressible'</span><span class="p">)</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">dens</span><span class="p">,</span> <span class="n">p_incomp</span><span class="p">,</span> <span class="s1">'-'</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'"incompressible"'</span><span class="p">)</span>
 
-<span class="n">ax</span><span class="o">.</span><span class="n">set_yscale</span><span class="p">(</span><span class="s1">&#39;log&#39;</span><span class="p">)</span>
-<span class="n">ax</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="s1">&#39;Density&#39;</span><span class="p">)</span>
-<span class="n">ax</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="s1">&#39;Pressure&#39;</span><span class="p">)</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">set_yscale</span><span class="p">(</span><span class="s1">'log'</span><span class="p">)</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="s1">'Density'</span><span class="p">)</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="s1">'Pressure'</span><span class="p">)</span>
 <span class="n">ax</span><span class="o">.</span><span class="n">legend</span><span class="p">();</span>
 </pre></div>
 </div>
 </div>
 <div class="cell_output docutils container">
-<img alt="../_images/6bbd0d1b3cae6db351c917d98a220d0abaeff88660ab42c60e50c8a451bb25fb.png" src="../_images/6bbd0d1b3cae6db351c917d98a220d0abaeff88660ab42c60e50c8a451bb25fb.png" />
+<img alt="../_images/c0e870332243b67ab7be6876956a3e08a78ad747713885d6dd89d22d18c7ac3c.png" src="../_images/c0e870332243b67ab7be6876956a3e08a78ad747713885d6dd89d22d18c7ac3c.png" />
 </div>
 </div>
 <p>Now we can use the simulation for the nearly incompressible fluids and compare to an analytic solution for incompressible isoviscous fluids and the journal bearing geometry.</p>
@@ -653,8 +653,8 @@ Step   Timestep   Time       CFL        Residual
 2000   3.7972e-11 7.5944e-08 5.0000e-01 7.2360e-08
 2024   3.7972e-11 7.6856e-08 5.0000e-01 2.4640e-09
 =================================
-Total walltime   : 0:00:06
-(313.67 steps/s)
+Total walltime   : 0:00:04
+(477.23 steps/s)
 =================================
 </pre></div>
 </div>
@@ -662,20 +662,20 @@ Total walltime   : 0:00:06
 </div>
 <div class="cell docutils container">
 <div class="cell_input docutils container">
-<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">sx</span><span class="p">,</span> <span class="n">sy</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">rcParams</span><span class="p">[</span><span class="s1">&#39;figure.figsize&#39;</span><span class="p">]</span>
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">sx</span><span class="p">,</span> <span class="n">sy</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">rcParams</span><span class="p">[</span><span class="s1">'figure.figsize'</span><span class="p">]</span>
 <span class="n">fig</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">2</span><span class="o">*</span><span class="n">sx</span><span class="p">,</span> <span class="mi">2</span><span class="o">*</span><span class="n">sy</span><span class="p">))</span>
 <span class="n">journal_problem</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">ax</span><span class="o">=</span><span class="n">ax</span><span class="p">)</span>
 </pre></div>
 </div>
 </div>
 <div class="cell_output docutils container">
-<img alt="../_images/efa885c19d9ce4e9a03d4bca792f9aece986a572850829de2d5833ef83974c38.png" src="../_images/efa885c19d9ce4e9a03d4bca792f9aece986a572850829de2d5833ef83974c38.png" />
+<img alt="../_images/e7b07f1cbe4fdcb2f5fd8cc48a74ae3dc292a5d5d8a99bfcecd0f644d76f1a2f.png" src="../_images/e7b07f1cbe4fdcb2f5fd8cc48a74ae3dc292a5d5d8a99bfcecd0f644d76f1a2f.png" />
 </div>
 </div>
 <div class="cell docutils container">
 <div class="cell_input docutils container">
 <div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">sommerfeld_solution</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">Lx</span><span class="p">,</span> <span class="n">mu</span><span class="p">,</span> <span class="n">U</span><span class="p">,</span> <span class="n">clearance_ratio</span><span class="p">,</span> <span class="n">eps</span><span class="p">,</span> <span class="n">P0</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;Analytical solution to the journal bearing problem for incompressible fluids.</span>
+<span class="w">    </span><span class="sd">"""Analytical solution to the journal bearing problem for incompressible fluids.</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
@@ -698,7 +698,7 @@ Total walltime   : 0:00:06
 <span class="sd">    -------</span>
 <span class="sd">    np.ndarray</span>
 <span class="sd">        Pressure distribution</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
 
     <span class="n">Rb</span> <span class="o">=</span> <span class="n">Lx</span> <span class="o">/</span> <span class="p">(</span><span class="mf">2.</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span><span class="p">)</span>
     <span class="n">c</span> <span class="o">=</span> <span class="n">clearance_ratio</span> <span class="o">*</span> <span class="n">Rb</span>
@@ -717,11 +717,11 @@ Total walltime   : 0:00:06
 <div class="cell_input docutils container">
 <div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">p_num</span> <span class="o">=</span> <span class="n">journal_problem</span><span class="o">.</span><span class="n">pressure</span><span class="o">.</span><span class="n">pressure</span><span class="p">[</span><span class="mi">1</span><span class="p">:</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>
 
-<span class="n">Lx</span> <span class="o">=</span> <span class="n">journal_problem</span><span class="o">.</span><span class="n">grid</span><span class="p">[</span><span class="s1">&#39;Lx&#39;</span><span class="p">]</span>
-<span class="n">U</span> <span class="o">=</span> <span class="n">journal_problem</span><span class="o">.</span><span class="n">pressure</span><span class="o">.</span><span class="n">geo</span><span class="p">[</span><span class="s1">&#39;U&#39;</span><span class="p">]</span>
-<span class="n">CR</span> <span class="o">=</span> <span class="n">journal_problem</span><span class="o">.</span><span class="n">pressure</span><span class="o">.</span><span class="n">geo</span><span class="p">[</span><span class="s1">&#39;CR&#39;</span><span class="p">]</span>
-<span class="n">eps</span> <span class="o">=</span> <span class="n">journal_problem</span><span class="o">.</span><span class="n">pressure</span><span class="o">.</span><span class="n">geo</span><span class="p">[</span><span class="s1">&#39;eps&#39;</span><span class="p">]</span>
-<span class="n">mu</span> <span class="o">=</span> <span class="n">journal_problem</span><span class="o">.</span><span class="n">pressure</span><span class="o">.</span><span class="n">prop</span><span class="p">[</span><span class="s1">&#39;shear&#39;</span><span class="p">]</span>
+<span class="n">Lx</span> <span class="o">=</span> <span class="n">journal_problem</span><span class="o">.</span><span class="n">grid</span><span class="p">[</span><span class="s1">'Lx'</span><span class="p">]</span>
+<span class="n">U</span> <span class="o">=</span> <span class="n">journal_problem</span><span class="o">.</span><span class="n">pressure</span><span class="o">.</span><span class="n">geo</span><span class="p">[</span><span class="s1">'U'</span><span class="p">]</span>
+<span class="n">CR</span> <span class="o">=</span> <span class="n">journal_problem</span><span class="o">.</span><span class="n">pressure</span><span class="o">.</span><span class="n">geo</span><span class="p">[</span><span class="s1">'CR'</span><span class="p">]</span>
+<span class="n">eps</span> <span class="o">=</span> <span class="n">journal_problem</span><span class="o">.</span><span class="n">pressure</span><span class="o">.</span><span class="n">geo</span><span class="p">[</span><span class="s1">'eps'</span><span class="p">]</span>
+<span class="n">mu</span> <span class="o">=</span> <span class="n">journal_problem</span><span class="o">.</span><span class="n">pressure</span><span class="o">.</span><span class="n">prop</span><span class="p">[</span><span class="s1">'shear'</span><span class="p">]</span>
 
 <span class="n">Nx</span> <span class="o">=</span> <span class="mi">100</span>
 <span class="n">x_ana</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mf">0.</span><span class="p">,</span> <span class="n">Lx</span><span class="p">,</span> <span class="n">Nx</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
@@ -740,17 +740,17 @@ Total walltime   : 0:00:06
 
 <span class="n">fig</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
 
-<span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">x_num</span><span class="p">,</span> <span class="n">p_num</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">&#39;Numerical solution&#39;</span><span class="p">)</span>
-<span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">x_num</span><span class="p">,</span> <span class="n">p_ana</span><span class="p">,</span> <span class="s1">&#39;--&#39;</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s1">&#39;0.0&#39;</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">&#39;Analytical solution&#39;</span><span class="p">)</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">x_num</span><span class="p">,</span> <span class="n">p_num</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'Numerical solution'</span><span class="p">)</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">x_num</span><span class="p">,</span> <span class="n">p_ana</span><span class="p">,</span> <span class="s1">'--'</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s1">'0.0'</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'Analytical solution'</span><span class="p">)</span>
 
-<span class="n">ax</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="s1">&#39;x&#39;</span><span class="p">)</span>
-<span class="n">ax</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="s1">&#39;Pressure&#39;</span><span class="p">)</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="s1">'x'</span><span class="p">)</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="s1">'Pressure'</span><span class="p">)</span>
 <span class="n">ax</span><span class="o">.</span><span class="n">legend</span><span class="p">();</span>
 </pre></div>
 </div>
 </div>
 <div class="cell_output docutils container">
-<img alt="../_images/e8f16d96993aa27ff4b5c2173bbe134e52a52676327eae49fb8a36e009f5ab3b.png" src="../_images/e8f16d96993aa27ff4b5c2173bbe134e52a52676327eae49fb8a36e009f5ab3b.png" />
+<img alt="../_images/781782ea012c31a344f1ad3c1e18799f9c1f20fb6a6a37432c0ae5df8b3bcf29.png" src="../_images/781782ea012c31a344f1ad3c1e18799f9c1f20fb6a6a37432c0ae5df8b3bcf29.png" />
 </div>
 </div>
 </section>

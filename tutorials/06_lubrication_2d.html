@@ -52,7 +52,7 @@
     <link rel="prev" title="5. Lubrication (1D)" href="05_lubrication_1d.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="1.1.1.dev31" />
+  <meta name="docsearch:version" content="1.2.1.dev11" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -385,7 +385,7 @@
 <p>Two-dimensional problems are configured in the same way but have <code class="docutils literal notranslate"><span class="pre">Ny</span></code> &gt; 1. Here, we look at the lubricant flow around a model asperity.</p>
 <div class="cell docutils container">
 <div class="cell_input docutils container">
-<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">asperity_input</span> <span class="o">=</span> <span class="s2">&quot;&quot;&quot;</span>
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">asperity_input</span> <span class="o">=</span> <span class="s2">"""</span>
 <span class="s2">options:</span>
 <span class="s2">    output: data/asperity_lj</span>
 <span class="s2">    write_freq: 100</span>
@@ -395,10 +395,10 @@
 <span class="s2">    Ly: 1470.</span>
 <span class="s2">    Nx: 100</span>
 <span class="s2">    Ny: 100</span>
-<span class="s2">    xE: [&#39;D&#39;, &#39;N&#39;, &#39;N&#39;]</span>
-<span class="s2">    xW: [&#39;D&#39;, &#39;N&#39;, &#39;N&#39;]</span>
-<span class="s2">    yS: [&#39;D&#39;, &#39;N&#39;, &#39;N&#39;]</span>
-<span class="s2">    yN: [&#39;D&#39;, &#39;N&#39;, &#39;N&#39;]</span>
+<span class="s2">    xE: ['D', 'N', 'N']</span>
+<span class="s2">    xW: ['D', 'N', 'N']</span>
+<span class="s2">    yS: ['D', 'N', 'N']</span>
+<span class="s2">    yN: ['D', 'N', 'N']</span>
 <span class="s2">    xE_D: 0.8</span>
 <span class="s2">    xW_D: 0.8</span>
 <span class="s2">    yS_D: 0.8</span>
@@ -421,7 +421,7 @@
 <span class="s2">    EOS: BWR</span>
 <span class="s2">    T: 1.0</span>
 <span class="s2">    rho0: 0.8</span>
-<span class="s2">&quot;&quot;&quot;</span>
+<span class="s2">"""</span>
 </pre></div>
 </div>
 </div>
@@ -497,7 +497,7 @@
 *                  PROBLEM SETUP COMPLETED                  *
 *************************************************************
                                                              
-   Writing output into: data/2026-07-20_145948_asperity_lj
+   Writing output into: data/2026-12-10_150855_asperity_lj
 </pre></div>
 </div>
 </div>
@@ -510,7 +510,7 @@
 </div>
 </div>
 <div class="cell_output docutils container">
-<img alt="../_images/2e5bad8712b3842ac33023a4aeb48fcf2895a45965a60ac59553c5c726de1367.png" src="../_images/2e5bad8712b3842ac33023a4aeb48fcf2895a45965a60ac59553c5c726de1367.png" />
+<img alt="../_images/24f4c082303e77df22028cdcb0ebff568941bfed228ac046928e53deabe284b3.png" src="../_images/24f4c082303e77df22028cdcb0ebff568941bfed228ac046928e53deabe284b3.png" />
 </div>
 </div>
 <div class="cell docutils container">
@@ -532,8 +532,8 @@ Step   Timestep   Time       CFL        Residual
 600    1.7553e+00 1.0564e+03 5.0000e-01 4.4158e-08
 619    1.7553e+00 1.0897e+03 5.0000e-01 2.5133e-09
 =================================
-Total walltime   : 0:00:13
-(46.44 steps/s)
+Total walltime   : 0:00:07
+(83.03 steps/s)
 =================================
 </pre></div>
 </div>
@@ -546,7 +546,7 @@ Total walltime   : 0:00:13
 </div>
 </div>
 <div class="cell_output docutils container">
-<img alt="../_images/6a1124d20d8f36f35db596286585d7ca97ad32bfb4ebf3f76e616438cf742f84.png" src="../_images/6a1124d20d8f36f35db596286585d7ca97ad32bfb4ebf3f76e616438cf742f84.png" />
+<img alt="../_images/d6c54a594a8edd6f9bfa59668394f71fd138711b38c8a6474ac4d19f853c8fc2.png" src="../_images/d6c54a594a8edd6f9bfa59668394f71fd138711b38c8a6474ac4d19f853c8fc2.png" />
 </div>
 </div>
 </section>

@@ -52,7 +52,7 @@
     <link rel="prev" title="GaPFlow.models.viscous" href="GaPFlow.models.viscous.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="1.1.1.dev31" />
+  <meta name="docsearch:version" content="1.2.1.dev11" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -388,6 +388,7 @@
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.MolecularDynamics.main_file"><code class="docutils literal notranslate"><span class="pre">MolecularDynamics.main_file</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.MolecularDynamics.num_worker"><code class="docutils literal notranslate"><span class="pre">MolecularDynamics.num_worker</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.MolecularDynamics.is_mock"><code class="docutils literal notranslate"><span class="pre">MolecularDynamics.is_mock</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.MolecularDynamics.stress_unit"><code class="docutils literal notranslate"><span class="pre">MolecularDynamics.stress_unit</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.MolecularDynamics.__init__"><code class="docutils literal notranslate"><span class="pre">MolecularDynamics.__init__()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.MolecularDynamics.build_input_files"><code class="docutils literal notranslate"><span class="pre">MolecularDynamics.build_input_files()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.MolecularDynamics.dtool_basepath"><code class="docutils literal notranslate"><span class="pre">MolecularDynamics.dtool_basepath</span></code></a></li>
@@ -396,8 +397,11 @@
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id2"><code class="docutils literal notranslate"><span class="pre">MolecularDynamics.name</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id3"><code class="docutils literal notranslate"><span class="pre">MolecularDynamics.num_worker</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id4"><code class="docutils literal notranslate"><span class="pre">MolecularDynamics.params</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.MolecularDynamics.read_lateral_output"><code class="docutils literal notranslate"><span class="pre">MolecularDynamics.read_lateral_output()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.MolecularDynamics.read_output"><code class="docutils literal notranslate"><span class="pre">MolecularDynamics.read_output()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.MolecularDynamics.read_wall_output"><code class="docutils literal notranslate"><span class="pre">MolecularDynamics.read_wall_output()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.MolecularDynamics.run"><code class="docutils literal notranslate"><span class="pre">MolecularDynamics.run()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id5"><code class="docutils literal notranslate"><span class="pre">MolecularDynamics.stress_unit</span></code></a></li>
 </ul>
 </li>
 </ul>
@@ -476,6 +480,17 @@ into a dtool dataset, and to read the output of this simulation.</p>
 </dl>
 </dd></dl>
 
+<dl class="py attribute">
+<dt class="sig sig-object py" id="GaPFlow.md.MolecularDynamics.stress_unit">
+<span class="sig-name descname"><span class="pre">stress_unit</span></span><a class="headerlink" href="#GaPFlow.md.MolecularDynamics.stress_unit" title="Link to this definition">#</a></dt>
+<dd><p>Unit of the measured stresses, written to the README (None: not written).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>str or None</p>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="GaPFlow.md.MolecularDynamics.__init__">
 <span class="sig-name descname"><span class="pre">__init__</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#GaPFlow.md.MolecularDynamics.__init__" title="Link to this definition">#</a></dt>
@@ -490,8 +505,14 @@ into a dtool dataset, and to read the output of this simulation.</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.md.MolecularDynamics.build_input_files" title="GaPFlow.md.MolecularDynamics.build_input_files"><code class="xref py py-obj docutils literal notranslate"><span class="pre">build_input_files</span></code></a>(dataset, location, X)</p></td>
 <td><p>Builds LAMMPS input files based on GP inputs</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.md.MolecularDynamics.read_output" title="GaPFlow.md.MolecularDynamics.read_output"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_output</span></code></a>()</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.md.MolecularDynamics.read_lateral_output" title="GaPFlow.md.MolecularDynamics.read_lateral_output"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_lateral_output</span></code></a>(X)</p></td>
+<td><p>Read the gap-averaged lateral normal stresses (xx, yy) and their standard error.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.md.MolecularDynamics.read_output" title="GaPFlow.md.MolecularDynamics.read_output"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_output</span></code></a>()</p></td>
 <td><p>Read simulation output and returns observations and their standard error.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.md.MolecularDynamics.read_wall_output" title="GaPFlow.md.MolecularDynamics.read_wall_output"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_wall_output</span></code></a>(Y, Ye)</p></td>
+<td><p>Read the stresses on each wall, for the README.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.md.MolecularDynamics.run" title="GaPFlow.md.MolecularDynamics.run"><code class="xref py py-obj docutils literal notranslate"><span class="pre">run</span></code></a>(X_target, tag)</p></td>
 <td><p>Run an MD simulation and store its input, metadata, and output into a dtool dataset.</p></td>
@@ -505,16 +526,19 @@ into a dtool dataset, and to read the output of this simulation.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.md.MolecularDynamics.dtool_basepath" title="GaPFlow.md.MolecularDynamics.dtool_basepath"><code class="xref py py-obj docutils literal notranslate"><span class="pre">dtool_basepath</span></code></a></p></td>
 <td><p>File location, where dtool datasets are written into (default is '/tmp/').</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#id4" title="GaPFlow.md.MolecularDynamics.params"><code class="xref py py-obj docutils literal notranslate"><span class="pre">params</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#id5" title="GaPFlow.md.MolecularDynamics.stress_unit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stress_unit</span></code></a></p></td>
 <td><p></p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#id1" title="GaPFlow.md.MolecularDynamics.main_file"><code class="xref py py-obj docutils literal notranslate"><span class="pre">main_file</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#id4" title="GaPFlow.md.MolecularDynamics.params"><code class="xref py py-obj docutils literal notranslate"><span class="pre">params</span></code></a></p></td>
 <td><p></p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#id3" title="GaPFlow.md.MolecularDynamics.num_worker"><code class="xref py py-obj docutils literal notranslate"><span class="pre">num_worker</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#id1" title="GaPFlow.md.MolecularDynamics.main_file"><code class="xref py py-obj docutils literal notranslate"><span class="pre">main_file</span></code></a></p></td>
 <td><p></p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#id0" title="GaPFlow.md.MolecularDynamics.is_mock"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_mock</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#id3" title="GaPFlow.md.MolecularDynamics.num_worker"><code class="xref py py-obj docutils literal notranslate"><span class="pre">num_worker</span></code></a></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#id0" title="GaPFlow.md.MolecularDynamics.is_mock"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_mock</span></code></a></p></td>
 <td><p></p></td>
 </tr>
 </tbody>
@@ -571,9 +595,50 @@ into a dtool dataset, and to read the output of this simulation.</p>
 <dd></dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="GaPFlow.md.MolecularDynamics.read_lateral_output">
+<span class="sig-name descname"><span class="pre">read_lateral_output</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">X</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#GaPFlow.md.MolecularDynamics.read_lateral_output" title="Link to this definition">#</a></dt>
+<dd><p>Read the gap-averaged lateral normal stresses (xx, yy) and their standard error.</p>
+<p>Called after <code class="docutils literal notranslate"><span class="pre">read_output</span></code>. The default returns NaN (not measured).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>X</strong> (<em>Array</em>) – The realized input, as returned by <code class="docutils literal notranslate"><span class="pre">read_output</span></code> (with the measured gap height).</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p><ul class="simple">
+<li><p><em>numpy.ndarray</em> – Gap averages of the lateral normal stresses (xx, yy), positive in compression.</p></li>
+<li><p><em>numpy.ndarray</em> – Standard error of the gap averages.</p></li>
+</ul>
+</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="GaPFlow.md.MolecularDynamics.read_output">
 <span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">read_output</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#GaPFlow.md.MolecularDynamics.read_output" title="Link to this definition">#</a></dt>
 <dd><p>Read simulation output and returns observations and their standard error.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="GaPFlow.md.MolecularDynamics.read_wall_output">
+<span class="sig-name descname"><span class="pre">read_wall_output</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">Y</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Ye</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#GaPFlow.md.MolecularDynamics.read_wall_output" title="Link to this definition">#</a></dt>
+<dd><p>Read the stresses on each wall, for the README.</p>
+<p>Called after <code class="docutils literal notranslate"><span class="pre">read_output</span></code>. The default takes them from the 13 outputs,
+with the mean normal pressure on both walls.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>Y</strong> (<em>Array</em>) – Measured outputs and their standard error, as returned by <code class="docutils literal notranslate"><span class="pre">read_output</span></code>.</p></li>
+<li><p><strong>Ye</strong> (<em>Array</em>) – Measured outputs and their standard error, as returned by <code class="docutils literal notranslate"><span class="pre">read_output</span></code>.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Stresses on each wall, see <code class="docutils literal notranslate"><span class="pre">GaPFlow.db.wall_outputs_to_Y</span></code>.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>dict</p>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py method">
@@ -591,13 +656,21 @@ initialization or in an active learning simulation.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p><ul class="simple">
+<li><p><em>Array</em> – Realized training input</p></li>
 <li><p><em>Array</em> – Training observations</p></li>
 <li><p><em>Array</em> – Standard error of training observations</p></li>
+<li><p><em>Array</em> – Gap-averaged lateral normal stresses (xx, yy), NaN if not measured</p></li>
+<li><p><em>Array</em> – Standard error of the lateral normal stresses</p></li>
 </ul>
 </p>
 </dd>
 </dl>
 </dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="id5">
+<span class="sig-name descname"><span class="pre">stress_unit</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#id5" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
 
 </dd></dl>
 
@@ -656,6 +729,7 @@ initialization or in an active learning simulation.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.MolecularDynamics.main_file"><code class="docutils literal notranslate"><span class="pre">MolecularDynamics.main_file</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.MolecularDynamics.num_worker"><code class="docutils literal notranslate"><span class="pre">MolecularDynamics.num_worker</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.MolecularDynamics.is_mock"><code class="docutils literal notranslate"><span class="pre">MolecularDynamics.is_mock</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.MolecularDynamics.stress_unit"><code class="docutils literal notranslate"><span class="pre">MolecularDynamics.stress_unit</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.MolecularDynamics.__init__"><code class="docutils literal notranslate"><span class="pre">MolecularDynamics.__init__()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.MolecularDynamics.build_input_files"><code class="docutils literal notranslate"><span class="pre">MolecularDynamics.build_input_files()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.MolecularDynamics.dtool_basepath"><code class="docutils literal notranslate"><span class="pre">MolecularDynamics.dtool_basepath</span></code></a></li>
@@ -664,8 +738,11 @@ initialization or in an active learning simulation.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id2"><code class="docutils literal notranslate"><span class="pre">MolecularDynamics.name</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id3"><code class="docutils literal notranslate"><span class="pre">MolecularDynamics.num_worker</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id4"><code class="docutils literal notranslate"><span class="pre">MolecularDynamics.params</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.MolecularDynamics.read_lateral_output"><code class="docutils literal notranslate"><span class="pre">MolecularDynamics.read_lateral_output()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.MolecularDynamics.read_output"><code class="docutils literal notranslate"><span class="pre">MolecularDynamics.read_output()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.MolecularDynamics.read_wall_output"><code class="docutils literal notranslate"><span class="pre">MolecularDynamics.read_wall_output()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.MolecularDynamics.run"><code class="docutils literal notranslate"><span class="pre">MolecularDynamics.run()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id5"><code class="docutils literal notranslate"><span class="pre">MolecularDynamics.stress_unit</span></code></a></li>
 </ul>
 </li>
 </ul>

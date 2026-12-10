@@ -52,7 +52,7 @@
     <link rel="prev" title="API Reference" href="../index.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="1.1.1.dev31" />
+  <meta name="docsearch:version" content="1.2.1.dev11" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -390,6 +390,7 @@
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Problem.dt_crit"><code class="docutils literal notranslate"><span class="pre">Problem.dt_crit</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Problem.from_string"><code class="docutils literal notranslate"><span class="pre">Problem.from_string()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Problem.from_yaml"><code class="docutils literal notranslate"><span class="pre">Problem.from_yaml()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Problem.is_anisotropic"><code class="docutils literal notranslate"><span class="pre">Problem.is_anisotropic</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Problem.kinetic_energy"><code class="docutils literal notranslate"><span class="pre">Problem.kinetic_energy</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Problem.mass"><code class="docutils literal notranslate"><span class="pre">Problem.mass</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Problem.plot"><code class="docutils literal notranslate"><span class="pre">Problem.plot()</span></code></a></li>
@@ -401,6 +402,7 @@
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Problem.run"><code class="docutils literal notranslate"><span class="pre">Problem.run()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Problem.update"><code class="docutils literal notranslate"><span class="pre">Problem.update()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Problem.v_max"><code class="docutils literal notranslate"><span class="pre">Problem.v_max</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Problem.v_sound"><code class="docutils literal notranslate"><span class="pre">Problem.v_sound</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Problem.write"><code class="docutils literal notranslate"><span class="pre">Problem.write()</span></code></a></li>
 </ul>
 </li>
@@ -431,7 +433,7 @@ It is recommended to use the <a class="reference internal" href="#GaPFlow.Proble
 sanitize the simulation input.</p>
 <p class="rubric">Examples</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">GaPFlow</span><span class="w"> </span><span class="kn">import</span> <span class="n">Problem</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">myProblem</span> <span class="o">=</span> <span class="n">Problem</span><span class="o">.</span><span class="n">from_yaml</span><span class="p">(</span><span class="s1">&#39;my_input_file.yaml&#39;</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">myProblem</span> <span class="o">=</span> <span class="n">Problem</span><span class="o">.</span><span class="n">from_yaml</span><span class="p">(</span><span class="s1">'my_input_file.yaml'</span><span class="p">)</span>
 </pre></div>
 </div>
 <dl class="py method">
@@ -500,26 +502,32 @@ sanitize the simulation input.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.Problem.dt_crit" title="GaPFlow.Problem.dt_crit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">dt_crit</span></code></a></p></td>
 <td><p>Critical timestep determined by grid spacing and sound speed.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.Problem.kinetic_energy" title="GaPFlow.Problem.kinetic_energy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">kinetic_energy</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.Problem.is_anisotropic" title="GaPFlow.Problem.is_anisotropic"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_anisotropic</span></code></a></p></td>
+<td><p>True if the lateral normal stresses have their own GP models.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.Problem.kinetic_energy" title="GaPFlow.Problem.kinetic_energy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">kinetic_energy</span></code></a></p></td>
 <td><p>Total kinetic energy (scalar).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.Problem.mass" title="GaPFlow.Problem.mass"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mass</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.Problem.mass" title="GaPFlow.Problem.mass"><code class="xref py py-obj docutils literal notranslate"><span class="pre">mass</span></code></a></p></td>
 <td><p>Total mass integrated over domain (scalar).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.Problem.q" title="GaPFlow.Problem.q"><code class="xref py py-obj docutils literal notranslate"><span class="pre">q</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.Problem.q" title="GaPFlow.Problem.q"><code class="xref py py-obj docutils literal notranslate"><span class="pre">q</span></code></a></p></td>
 <td><p>Full density field</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.Problem.q_has_nan" title="GaPFlow.Problem.q_has_nan"><code class="xref py py-obj docutils literal notranslate"><span class="pre">q_has_nan</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.Problem.q_has_nan" title="GaPFlow.Problem.q_has_nan"><code class="xref py py-obj docutils literal notranslate"><span class="pre">q_has_nan</span></code></a></p></td>
 <td><p>Check for NaNs in the solution field.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.Problem.q_has_negative_density" title="GaPFlow.Problem.q_has_negative_density"><code class="xref py py-obj docutils literal notranslate"><span class="pre">q_has_negative_density</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.Problem.q_has_negative_density" title="GaPFlow.Problem.q_has_negative_density"><code class="xref py py-obj docutils literal notranslate"><span class="pre">q_has_negative_density</span></code></a></p></td>
 <td><p>Check for negative densities in the solution field.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.Problem.q_is_valid" title="GaPFlow.Problem.q_is_valid"><code class="xref py py-obj docutils literal notranslate"><span class="pre">q_is_valid</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.Problem.q_is_valid" title="GaPFlow.Problem.q_is_valid"><code class="xref py py-obj docutils literal notranslate"><span class="pre">q_is_valid</span></code></a></p></td>
 <td><p>Validity flag for the solution field.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.Problem.v_max" title="GaPFlow.Problem.v_max"><code class="xref py py-obj docutils literal notranslate"><span class="pre">v_max</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.Problem.v_max" title="GaPFlow.Problem.v_max"><code class="xref py py-obj docutils literal notranslate"><span class="pre">v_max</span></code></a></p></td>
 <td><p>Maximum speed in the domain (scalar).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.Problem.v_sound" title="GaPFlow.Problem.v_sound"><code class="xref py py-obj docutils literal notranslate"><span class="pre">v_sound</span></code></a></p></td>
+<td><p>Sound speed, from the stress in the momentum flux (lateral if anisotropic).</p></td>
 </tr>
 </tbody>
 </table>
@@ -590,6 +598,12 @@ For 1D elastic simulations, height and deformation are included.</p>
 <dd class="field-odd"><p><a class="reference internal" href="#GaPFlow.Problem" title="GaPFlow.Problem">Problem</a></p>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="GaPFlow.Problem.is_anisotropic">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">is_anisotropic</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></span><a class="headerlink" href="#GaPFlow.Problem.is_anisotropic" title="Link to this definition">#</a></dt>
+<dd><p>True if the lateral normal stresses have their own GP models.</p>
 </dd></dl>
 
 <dl class="py property">
@@ -689,6 +703,12 @@ Journal of Spacecraft and Rockets (reprint)
 <dd><p>Maximum speed in the domain (scalar).</p>
 </dd></dl>
 
+<dl class="py property">
+<dt class="sig sig-object py" id="GaPFlow.Problem.v_sound">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">v_sound</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">floating</span></span><a class="headerlink" href="#GaPFlow.Problem.v_sound" title="Link to this definition">#</a></dt>
+<dd><p>Sound speed, from the stress in the momentum flux (lateral if anisotropic).</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="GaPFlow.Problem.write">
 <span class="sig-name descname"><span class="pre">write</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">scalars</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fields</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#GaPFlow.Problem.write" title="Link to this definition">#</a></dt>
@@ -754,6 +774,7 @@ Journal of Spacecraft and Rockets (reprint)
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Problem.dt_crit"><code class="docutils literal notranslate"><span class="pre">Problem.dt_crit</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Problem.from_string"><code class="docutils literal notranslate"><span class="pre">Problem.from_string()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Problem.from_yaml"><code class="docutils literal notranslate"><span class="pre">Problem.from_yaml()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Problem.is_anisotropic"><code class="docutils literal notranslate"><span class="pre">Problem.is_anisotropic</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Problem.kinetic_energy"><code class="docutils literal notranslate"><span class="pre">Problem.kinetic_energy</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Problem.mass"><code class="docutils literal notranslate"><span class="pre">Problem.mass</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Problem.plot"><code class="docutils literal notranslate"><span class="pre">Problem.plot()</span></code></a></li>
@@ -765,6 +786,7 @@ Journal of Spacecraft and Rockets (reprint)
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Problem.run"><code class="docutils literal notranslate"><span class="pre">Problem.run()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Problem.update"><code class="docutils literal notranslate"><span class="pre">Problem.update()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Problem.v_max"><code class="docutils literal notranslate"><span class="pre">Problem.v_max</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Problem.v_sound"><code class="docutils literal notranslate"><span class="pre">Problem.v_sound</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Problem.write"><code class="docutils literal notranslate"><span class="pre">Problem.write()</span></code></a></li>
 </ul>
 </li>

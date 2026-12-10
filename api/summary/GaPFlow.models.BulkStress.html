@@ -52,7 +52,7 @@
     <link rel="prev" title="GaPFlow.models.Pressure" href="GaPFlow.models.Pressure.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="1.1.1.dev31" />
+  <meta name="docsearch:version" content="1.2.1.dev11" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -513,10 +513,10 @@
 <td><p>Observations standard error.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.models.BulkStress.Yscale" title="GaPFlow.models.BulkStress.Yscale"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Yscale</span></code></a></p></td>
-<td><p>Observations scaling factor.</p></td>
+<td><p>Observations scaling factor, common to all outputs (they share the kernel).</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.models.BulkStress.Yshift" title="GaPFlow.models.BulkStress.Yshift"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Yshift</span></code></a></p></td>
-<td><p>Observations shift.</p></td>
+<td><p>a scalar, or one value per output.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.models.BulkStress.Ytrain" title="GaPFlow.models.BulkStress.Ytrain"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Ytrain</span></code></a></p></td>
 <td><p>Training observations (only active dimensions, scaled).</p></td>
@@ -668,13 +668,18 @@
 <dl class="py property">
 <dt class="sig sig-object py" id="GaPFlow.models.BulkStress.Yscale">
 <span class="property"><span class="k"><span class="pre">abstract</span></span><span class="w"> </span><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">Yscale</span></span><a class="headerlink" href="#GaPFlow.models.BulkStress.Yscale" title="Link to this definition">#</a></dt>
-<dd><p>Observations scaling factor.</p>
+<dd><p>Observations scaling factor, common to all outputs (they share the kernel).</p>
 </dd></dl>
 
 <dl class="py property">
 <dt class="sig sig-object py" id="GaPFlow.models.BulkStress.Yshift">
 <span class="property"><span class="k"><span class="pre">abstract</span></span><span class="w"> </span><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">Yshift</span></span><a class="headerlink" href="#GaPFlow.models.BulkStress.Yshift" title="Link to this definition">#</a></dt>
-<dd><p>Observations shift.</p>
+<dd><p>a scalar, or one value per output.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Observations shift</p>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py property">

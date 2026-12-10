@@ -1,0 +1,67 @@
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.14/dist-packages/jupyter_cache/executors/utils.py", line 58, in single_nb_execution
+    executenb(
+    ~~~~~~~~~^
+        nb,
+        ^^^
+    ...<4 lines>...
+        **kwargs,
+        ^^^^^^^^^
+    )
+    ^
+  File "/usr/local/lib/python3.14/dist-packages/nbclient/client.py", line 1323, in execute
+    return NotebookClient(nb=nb, resources=resources, km=km, **kwargs).execute()
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/usr/local/lib/python3.14/dist-packages/jupyter_core/utils/__init__.py", line 165, in wrapped
+    return loop.run_until_complete(inner)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^
+  File "/usr/lib/python3.14/asyncio/base_events.py", line 719, in run_until_complete
+    return future.result()
+           ~~~~~~~~~~~~~^^
+  File "/usr/local/lib/python3.14/dist-packages/nbclient/client.py", line 709, in async_execute
+    await self.async_execute_cell(
+        cell, index, execution_count=self.code_cells_executed + 1
+    )
+  File "/usr/local/lib/python3.14/dist-packages/nbclient/client.py", line 1062, in async_execute_cell
+    await self._check_raise_for_error(cell, cell_index, exec_reply)
+  File "/usr/local/lib/python3.14/dist-packages/nbclient/client.py", line 918, in _check_raise_for_error
+    raise CellExecutionError.from_cell_and_msg(cell, exec_reply_content)
+nbclient.exceptions.CellExecutionError: An error occurred while executing the following cell:
+------------------
+readme_list = myProblem.pressure.database.get_readme_list_local()
+readme_list[0]['Y']
+------------------
+
+----- stdout -----
+- f76c59b2-393b-4b98-9c24-682fba23ca6f (20261210_150908_mock-001)
+----- stdout -----
+- 2ed679ba-57bf-4391-b7b5-adaa5d0beb29 (20261210_150909_mock-002)
+----- stdout -----
+- f341b88e-da3a-4aa2-820c-7a8cad192b5b (20261210_150909_mock-003)
+----- stdout -----
+- 313784f8-fc4e-4999-ba3e-9c5194d76578 (20261210_150910_mock-004)
+----- stdout -----
+- 130faf31-35a6-4e37-b043-430ea26ecc3b (20261210_150910_mock-005)
+----- stdout -----
+Loading 5 local datasets in 'data/2026-12-10_150907_journal_gp/train'.
+------------------
+
+[31m---------------------------------------------------------------------------[39m
+[31mKeyError[39m                                  Traceback (most recent call last)
+[36mCell[39m[36m [39m[32mIn[8][39m[32m, line 2[39m
+[32m      1[39m readme_list = myProblem.pressure.database.get_readme_list_local()
+[32m----> [39m[32m2[39m readme_list[[32m0[39m][[33m'Y'[39m]
+
+[36mFile [39m[32m/usr/local/lib/python3.14/dist-packages/ruamel/yaml/comments.py:854[39m, in [36mCommentedMap.__getitem__[39m[34m(self, key)[39m
+[32m    852[39m [38;5;28;01mdef[39;00m[38;5;250m [39m[34m__getitem__[39m([38;5;28mself[39m, key: Any) -> Any:
+[32m    853[39m     [38;5;28;01mtry[39;00m:
+[32m--> [39m[32m854[39m         [38;5;28;01mreturn[39;00m [30;43mordereddict[39;49m[30;43m.[39;49m[30;43m__getitem__[39;49m[30;43m([39;49m[30;43mself[39;49m[30;43m,[39;49m[30;43m [39;49m[30;43mkey[39;49m[30;43m)[39;49m
+[32m    855[39m     [38;5;28;01mexcept[39;00m [38;5;167;01mKeyError[39;00m:
+[32m    856[39m         [38;5;28;01mfor[39;00m merged [38;5;129;01min[39;00m [38;5;28mgetattr[39m([38;5;28mself[39m, merge_attrib, []):
+[32m    857[39m             [38;5;66;03m# if isinstance(merged, tuple):[39;00m
+[32m    858[39m             [38;5;66;03m#     if key in merged[1]:[39;00m
+[32m    859[39m             [38;5;66;03m#         return merged[1][key][39;00m
+[32m    860[39m             [38;5;66;03m# else:[39;00m
+
+[31mKeyError[39m: 'Y'
+

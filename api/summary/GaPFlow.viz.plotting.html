@@ -51,7 +51,7 @@
     <link rel="prev" title="GaPFlow.viz.animations" href="GaPFlow.viz.animations.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="1.1.1.dev31" />
+  <meta name="docsearch:version" content="1.2.1.dev11" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -478,7 +478,10 @@ e.g. kinetic energy, mass, GP variance etc.</p>
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>file_list</strong> (<em>list</em>) – List of CSV files</p></li>
-<li><p><strong>gp_files</strong> (<em>dict</em>) – Dicitonary with list of CSV files for each GP model (zz, xz, yz)</p></li>
+<li><p><strong>gp_files</strong> (<em>dict</em>) – Dictionary with list of CSV files for each GP model, keyed by its output
+(zz, xz, yz and the lateral stresses lat, xx, yy). Models without files are skipped.
+The variances of the normal stress models (zz, lat, xx, yy) share one y-axis,
+those of the shear stress models (xz, yz) another.</p></li>
 <li><p><strong>show</strong> (<em>bool</em><em>, </em><em>optional</em>) – Flag for plt.show() (the default is True)</p></li>
 </ul>
 </dd>

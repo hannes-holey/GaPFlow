@@ -54,7 +54,7 @@
     <link rel="prev" title="2. Viscous stress tensor calculation with wall slip" href="02_stress_sympy.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="1.1.1.dev31" />
+  <meta name="docsearch:version" content="1.2.1.dev11" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -412,90 +412,90 @@ Below is an overview of fluid models currently implemented <code class="docutils
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">plot_bwr</span><span class="p">(</span><span class="n">ax</span><span class="p">):</span>
-    <span class="n">props</span> <span class="o">=</span> <span class="p">{</span><span class="s1">&#39;EOS&#39;</span><span class="p">:</span> <span class="s1">&#39;BWR&#39;</span><span class="p">}</span>
+    <span class="n">props</span> <span class="o">=</span> <span class="p">{</span><span class="s1">'EOS'</span><span class="p">:</span> <span class="s1">'BWR'</span><span class="p">}</span>
     <span class="n">dens</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mf">0.2</span><span class="p">,</span> <span class="mf">0.8</span><span class="p">,</span> <span class="mi">100</span><span class="p">)</span>
 
     <span class="k">for</span> <span class="n">temp</span> <span class="ow">in</span> <span class="p">[</span><span class="mf">1.5</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="mf">2.5</span><span class="p">]:</span>
-        <span class="n">props</span><span class="p">[</span><span class="s1">&#39;T&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="n">temp</span>
+        <span class="n">props</span><span class="p">[</span><span class="s1">'T'</span><span class="p">]</span> <span class="o">=</span> <span class="n">temp</span>
         <span class="n">p</span> <span class="o">=</span> <span class="n">eos_pressure</span><span class="p">(</span><span class="n">dens</span><span class="p">,</span> <span class="n">props</span><span class="p">)</span>
 
-        <span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">dens</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="sa">rf</span><span class="s2">&quot;$T=$</span><span class="si">{</span><span class="n">temp</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+        <span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">dens</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="sa">rf</span><span class="s2">"$T=$</span><span class="si">{</span><span class="n">temp</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
     <span class="n">ax</span><span class="o">.</span><span class="n">legend</span><span class="p">()</span>
-    <span class="n">ax</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="sa">r</span><span class="s1">&#39;Density&#39;</span><span class="p">)</span>
-    <span class="n">ax</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="sa">r</span><span class="s1">&#39;Pressure&#39;</span><span class="p">)</span>
-    <span class="n">ax</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="s1">&#39;Benedict-Webb-Rubin (LJ units)&#39;</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="sa">r</span><span class="s1">'Density'</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="sa">r</span><span class="s1">'Pressure'</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="s1">'Benedict-Webb-Rubin (LJ units)'</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">plot_dh</span><span class="p">(</span><span class="n">ax</span><span class="p">):</span>
 
-    <span class="n">props</span> <span class="o">=</span> <span class="p">{</span><span class="s1">&#39;EOS&#39;</span><span class="p">:</span> <span class="s1">&#39;DH&#39;</span><span class="p">}</span>
+    <span class="n">props</span> <span class="o">=</span> <span class="p">{</span><span class="s1">'EOS'</span><span class="p">:</span> <span class="s1">'DH'</span><span class="p">}</span>
     <span class="n">dens</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mf">870.</span><span class="p">,</span> <span class="mf">1050.</span><span class="p">,</span> <span class="mi">100</span><span class="p">)</span>
     <span class="n">p</span> <span class="o">=</span> <span class="n">eos_pressure</span><span class="p">(</span><span class="n">dens</span><span class="p">,</span> <span class="n">props</span><span class="p">)</span>
 
-    <span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">dens</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">&#39;Dowson-Higginson&#39;</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">dens</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'Dowson-Higginson'</span><span class="p">)</span>
 
-    <span class="n">ax</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="sa">r</span><span class="s1">&#39;Density ($\mathrm{kg\,m^{-3}}$)&#39;</span><span class="p">)</span>
-    <span class="n">ax</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="sa">r</span><span class="s1">&#39;Pressure ($\mathrm</span><span class="si">{Pa}</span><span class="s1">$)&#39;</span><span class="p">)</span>
-    <span class="n">ax</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="s1">&#39;Dowson-Higginson&#39;</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="sa">r</span><span class="s1">'Density ($\mathrm{kg\,m^{-3}}$)'</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="sa">r</span><span class="s1">'Pressure ($\mathrm</span><span class="si">{Pa}</span><span class="s1">$)'</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="s1">'Dowson-Higginson'</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">plot_mt</span><span class="p">(</span><span class="n">ax</span><span class="p">):</span>
 
-    <span class="n">props</span> <span class="o">=</span> <span class="p">{</span><span class="s1">&#39;EOS&#39;</span><span class="p">:</span> <span class="s1">&#39;MT&#39;</span><span class="p">}</span>
+    <span class="n">props</span> <span class="o">=</span> <span class="p">{</span><span class="s1">'EOS'</span><span class="p">:</span> <span class="s1">'MT'</span><span class="p">}</span>
     <span class="n">dens</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mf">700.</span><span class="p">,</span> <span class="mf">1200.</span><span class="p">,</span> <span class="mi">100</span><span class="p">)</span>
     <span class="n">p</span> <span class="o">=</span> <span class="n">eos_pressure</span><span class="p">(</span><span class="n">dens</span><span class="p">,</span> <span class="n">props</span><span class="p">)</span>
 
-    <span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">dens</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">&#39;Murnaghan-Tait&#39;</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">dens</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'Murnaghan-Tait'</span><span class="p">)</span>
 
-    <span class="n">ax</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="sa">r</span><span class="s1">&#39;Density ($\mathrm{kg\,m^{-3}}$)&#39;</span><span class="p">)</span>
-    <span class="n">ax</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="sa">r</span><span class="s1">&#39;Pressure ($\mathrm</span><span class="si">{Pa}</span><span class="s1">$)&#39;</span><span class="p">)</span>
-    <span class="n">ax</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="s1">&#39;Murnaghan-Tait&#39;</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="sa">r</span><span class="s1">'Density ($\mathrm{kg\,m^{-3}}$)'</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="sa">r</span><span class="s1">'Pressure ($\mathrm</span><span class="si">{Pa}</span><span class="s1">$)'</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="s1">'Murnaghan-Tait'</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">plot_pl</span><span class="p">(</span><span class="n">ax</span><span class="p">):</span>
-    <span class="n">props</span> <span class="o">=</span> <span class="p">{</span><span class="s1">&#39;EOS&#39;</span><span class="p">:</span> <span class="s1">&#39;PL&#39;</span><span class="p">}</span>
+    <span class="n">props</span> <span class="o">=</span> <span class="p">{</span><span class="s1">'EOS'</span><span class="p">:</span> <span class="s1">'PL'</span><span class="p">}</span>
     <span class="n">dens</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mf">0.</span><span class="p">,</span> <span class="mf">2.</span><span class="p">,</span> <span class="mi">100</span><span class="p">)</span>
 
     <span class="k">for</span> <span class="n">alpha</span> <span class="ow">in</span> <span class="p">[</span><span class="mf">0.</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mf">1.</span><span class="p">,</span> <span class="mf">1.5</span><span class="p">]:</span>
-        <span class="n">props</span><span class="p">[</span><span class="s1">&#39;alpha&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="n">alpha</span>
+        <span class="n">props</span><span class="p">[</span><span class="s1">'alpha'</span><span class="p">]</span> <span class="o">=</span> <span class="n">alpha</span>
         <span class="n">p</span> <span class="o">=</span> <span class="n">eos_pressure</span><span class="p">(</span><span class="n">dens</span><span class="p">,</span> <span class="n">props</span><span class="p">)</span>
-        <span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">dens</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="sa">rf</span><span class="s1">&#39;$\alpha=$</span><span class="si">{</span><span class="n">alpha</span><span class="si">:</span><span class="s1">.1f</span><span class="si">}</span><span class="s1">&#39;</span><span class="p">)</span>
+        <span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">dens</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="sa">rf</span><span class="s1">'$\alpha=$</span><span class="si">{</span><span class="n">alpha</span><span class="si">:</span><span class="s1">.1f</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
 
-    <span class="n">ax</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="sa">r</span><span class="s1">&#39;Density ($\mathrm{kg\,m^{-3}}$)&#39;</span><span class="p">)</span>
-    <span class="n">ax</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="sa">r</span><span class="s1">&#39;Pressure ($\mathrm</span><span class="si">{Pa}</span><span class="s1">$)&#39;</span><span class="p">)</span>
-    <span class="n">ax</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="s1">&#39;Power law&#39;</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="sa">r</span><span class="s1">'Density ($\mathrm{kg\,m^{-3}}$)'</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="sa">r</span><span class="s1">'Pressure ($\mathrm</span><span class="si">{Pa}</span><span class="s1">$)'</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="s1">'Power law'</span><span class="p">)</span>
     <span class="n">ax</span><span class="o">.</span><span class="n">legend</span><span class="p">()</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">plot_vdW</span><span class="p">(</span><span class="n">ax</span><span class="p">):</span>
-    <span class="n">props</span> <span class="o">=</span> <span class="p">{</span><span class="s1">&#39;EOS&#39;</span><span class="p">:</span> <span class="s1">&#39;vdW&#39;</span><span class="p">}</span>
+    <span class="n">props</span> <span class="o">=</span> <span class="p">{</span><span class="s1">'EOS'</span><span class="p">:</span> <span class="s1">'vdW'</span><span class="p">}</span>
 
     <span class="n">dens</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mf">0.</span><span class="p">,</span> <span class="mf">1000.</span><span class="p">,</span> <span class="mi">100</span><span class="p">)</span>
     <span class="k">for</span> <span class="n">temp</span> <span class="ow">in</span> <span class="p">[</span><span class="mf">120.</span><span class="p">,</span> <span class="mf">150.</span><span class="p">,</span> <span class="mf">180.</span><span class="p">,</span> <span class="mf">210.</span><span class="p">]:</span>
-        <span class="n">props</span><span class="p">[</span><span class="s1">&#39;T&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="n">temp</span>
+        <span class="n">props</span><span class="p">[</span><span class="s1">'T'</span><span class="p">]</span> <span class="o">=</span> <span class="n">temp</span>
         <span class="n">p</span> <span class="o">=</span> <span class="n">eos_pressure</span><span class="p">(</span><span class="n">dens</span><span class="p">,</span> <span class="n">props</span><span class="p">)</span>
-        <span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">dens</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="sa">rf</span><span class="s2">&quot;$T=$</span><span class="si">{</span><span class="n">temp</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2"> K&quot;</span><span class="p">)</span>
+        <span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">dens</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="sa">rf</span><span class="s2">"$T=$</span><span class="si">{</span><span class="n">temp</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2"> K"</span><span class="p">)</span>
 
-    <span class="n">ax</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="sa">r</span><span class="s1">&#39;Density ($\mathrm{kg\,m^{-3}}$)&#39;</span><span class="p">)</span>
-    <span class="n">ax</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="sa">r</span><span class="s1">&#39;Pressure ($\mathrm</span><span class="si">{Pa}</span><span class="s1">$)&#39;</span><span class="p">)</span>
-    <span class="n">ax</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="s1">&#39;van der Waals&#39;</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="sa">r</span><span class="s1">'Density ($\mathrm{kg\,m^{-3}}$)'</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="sa">r</span><span class="s1">'Pressure ($\mathrm</span><span class="si">{Pa}</span><span class="s1">$)'</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="s1">'van der Waals'</span><span class="p">)</span>
     <span class="n">ax</span><span class="o">.</span><span class="n">legend</span><span class="p">()</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">plot_cubic</span><span class="p">(</span><span class="n">ax</span><span class="p">):</span>
-    <span class="n">props</span> <span class="o">=</span> <span class="p">{</span><span class="s1">&#39;EOS&#39;</span><span class="p">:</span> <span class="s1">&#39;cubic&#39;</span><span class="p">}</span>
+    <span class="n">props</span> <span class="o">=</span> <span class="p">{</span><span class="s1">'EOS'</span><span class="p">:</span> <span class="s1">'cubic'</span><span class="p">}</span>
     <span class="n">dens</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mf">0.2</span><span class="p">,</span> <span class="mf">0.6</span><span class="p">,</span> <span class="mi">100</span><span class="p">)</span>
 
     <span class="n">p</span> <span class="o">=</span> <span class="n">eos_pressure</span><span class="p">(</span><span class="n">dens</span><span class="p">,</span> <span class="n">props</span><span class="p">)</span>
 
-    <span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">dens</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="s1">&#39;--&#39;</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s1">&#39;0.0&#39;</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">&#39;cubic (T=2)&#39;</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">dens</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="s1">'--'</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s1">'0.0'</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'cubic (T=2)'</span><span class="p">)</span>
     <span class="n">ax</span><span class="o">.</span><span class="n">legend</span><span class="p">()</span>
 
 
-<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">&quot;__main__&quot;</span><span class="p">:</span>
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
 
-    <span class="n">sx</span><span class="p">,</span> <span class="n">sy</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">rcParams</span><span class="p">[</span><span class="s1">&#39;figure.figsize&#39;</span><span class="p">]</span>
+    <span class="n">sx</span><span class="p">,</span> <span class="n">sy</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">rcParams</span><span class="p">[</span><span class="s1">'figure.figsize'</span><span class="p">]</span>
     <span class="n">funcs</span> <span class="o">=</span> <span class="p">[</span><span class="n">plot_bwr</span><span class="p">,</span> <span class="n">plot_dh</span><span class="p">,</span> <span class="n">plot_mt</span><span class="p">,</span> <span class="n">plot_pl</span><span class="p">,</span> <span class="n">plot_vdW</span><span class="p">]</span>
 
     <span class="n">n</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">funcs</span><span class="p">)</span>
@@ -512,7 +512,7 @@ Below is an overview of fluid models currently implemented <code class="docutils
 </div>
 </div>
 <div class="cell_output docutils container">
-<img alt="../_images/f511b87ff20b5df8c2c276cf3eac53fcb78990a02a5173737e58e41a7ddd7ea0.png" src="../_images/f511b87ff20b5df8c2c276cf3eac53fcb78990a02a5173737e58e41a7ddd7ea0.png" />
+<img alt="../_images/a80e401ba1f39444a84a291eaba987d6116cdc85b4f4cde507a3151cf23054c1.png" src="../_images/a80e401ba1f39444a84a291eaba987d6116cdc85b4f4cde507a3151cf23054c1.png" />
 </div>
 </div>
 </section>
@@ -530,47 +530,47 @@ Below is an overview of fluid models currently implemented <code class="docutils
 <span class="kn">from</span><span class="w"> </span><span class="nn">GaPFlow.models.viscosity</span><span class="w"> </span><span class="kn">import</span> <span class="n">shear_thinning_factor</span><span class="p">,</span> <span class="n">piezoviscosity</span>
 
 
-<span class="n">eyring</span> <span class="o">=</span> <span class="s2">&quot;&quot;&quot;</span>
+<span class="n">eyring</span> <span class="o">=</span> <span class="s2">"""</span>
 <span class="s2">properties:</span>
 <span class="s2">    shear: 0.1</span>
 <span class="s2">    bulk: 0.</span>
 <span class="s2">    EOS: DH</span>
 <span class="s2">    thinning:</span>
 <span class="s2">        name: Eyring</span>
-<span class="s2">&quot;&quot;&quot;</span>
+<span class="s2">"""</span>
 
-<span class="n">carreau</span> <span class="o">=</span> <span class="s2">&quot;&quot;&quot;</span>
+<span class="n">carreau</span> <span class="o">=</span> <span class="s2">"""</span>
 <span class="s2">properties:</span>
 <span class="s2">    shear: 0.1</span>
 <span class="s2">    bulk: 0.</span>
 <span class="s2">    EOS: DH</span>
 <span class="s2">    thinning:</span>
 <span class="s2">        name: Carreau</span>
-<span class="s2">&quot;&quot;&quot;</span>
+<span class="s2">"""</span>
 
-<span class="n">barus</span> <span class="o">=</span> <span class="s2">&quot;&quot;&quot;</span>
+<span class="n">barus</span> <span class="o">=</span> <span class="s2">"""</span>
 <span class="s2">properties:</span>
 <span class="s2">    shear: 0.1</span>
 <span class="s2">    bulk: 0.</span>
 <span class="s2">    EOS: DH</span>
 <span class="s2">    piezo:</span>
 <span class="s2">        name: Barus</span>
-<span class="s2">&quot;&quot;&quot;</span>
+<span class="s2">"""</span>
 
-<span class="n">roelands</span> <span class="o">=</span> <span class="s2">&quot;&quot;&quot;</span>
+<span class="n">roelands</span> <span class="o">=</span> <span class="s2">"""</span>
 <span class="s2">properties:</span>
 <span class="s2">    shear: 0.1</span>
 <span class="s2">    bulk: 0.</span>
 <span class="s2">    EOS: DH</span>
 <span class="s2">    piezo:</span>
 <span class="s2">        name: Roelands</span>
-<span class="s2">&quot;&quot;&quot;</span>
+<span class="s2">"""</span>
 
 
-<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">&quot;__main__&quot;</span><span class="p">:</span>
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
 
     <span class="n">fig</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mf">1.5</span><span class="o">*</span><span class="n">sx</span><span class="p">,</span> <span class="n">sy</span><span class="p">))</span>
-    <span class="n">fig</span><span class="o">.</span><span class="n">suptitle</span><span class="p">(</span><span class="s1">&#39;Viscosity models (with default parameters)&#39;</span><span class="p">)</span>
+    <span class="n">fig</span><span class="o">.</span><span class="n">suptitle</span><span class="p">(</span><span class="s1">'Viscosity models (with default parameters)'</span><span class="p">)</span>
 
     <span class="c1"># Shear thinning</span>
 
@@ -579,17 +579,17 @@ Below is an overview of fluid models currently implemented <code class="docutils
     <span class="k">for</span> <span class="n">model</span> <span class="ow">in</span> <span class="p">[</span><span class="n">eyring</span><span class="p">,</span> <span class="n">carreau</span><span class="p">]:</span>
 
         <span class="k">with</span> <span class="n">io</span><span class="o">.</span><span class="n">StringIO</span><span class="p">(</span><span class="n">model</span><span class="p">)</span> <span class="k">as</span> <span class="n">file</span><span class="p">:</span>
-            <span class="n">inp</span> <span class="o">=</span> <span class="n">read_yaml_input</span><span class="p">(</span><span class="n">file</span><span class="p">)[</span><span class="s1">&#39;properties&#39;</span><span class="p">]</span>
+            <span class="n">inp</span> <span class="o">=</span> <span class="n">read_yaml_input</span><span class="p">(</span><span class="n">file</span><span class="p">)[</span><span class="s1">'properties'</span><span class="p">]</span>
 
-        <span class="n">mu0</span> <span class="o">=</span> <span class="n">inp</span><span class="p">[</span><span class="s1">&#39;shear&#39;</span><span class="p">]</span>
-        <span class="n">name</span> <span class="o">=</span> <span class="n">inp</span><span class="p">[</span><span class="s1">&#39;thinning&#39;</span><span class="p">][</span><span class="s1">&#39;name&#39;</span><span class="p">]</span>
+        <span class="n">mu0</span> <span class="o">=</span> <span class="n">inp</span><span class="p">[</span><span class="s1">'shear'</span><span class="p">]</span>
+        <span class="n">name</span> <span class="o">=</span> <span class="n">inp</span><span class="p">[</span><span class="s1">'thinning'</span><span class="p">][</span><span class="s1">'name'</span><span class="p">]</span>
 
-        <span class="n">viscosity</span> <span class="o">=</span> <span class="n">mu0</span> <span class="o">*</span> <span class="n">shear_thinning_factor</span><span class="p">(</span><span class="n">shear_rate</span><span class="p">,</span> <span class="n">mu0</span><span class="p">,</span> <span class="n">inp</span><span class="p">[</span><span class="s1">&#39;thinning&#39;</span><span class="p">])</span>
+        <span class="n">viscosity</span> <span class="o">=</span> <span class="n">mu0</span> <span class="o">*</span> <span class="n">shear_thinning_factor</span><span class="p">(</span><span class="n">shear_rate</span><span class="p">,</span> <span class="n">mu0</span><span class="p">,</span> <span class="n">inp</span><span class="p">[</span><span class="s1">'thinning'</span><span class="p">])</span>
 
         <span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">loglog</span><span class="p">(</span><span class="n">shear_rate</span><span class="p">,</span> <span class="n">viscosity</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="n">name</span><span class="p">)</span>
 
-    <span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="sa">r</span><span class="s1">&#39;Shear rate ($\mathrm{s^{-1}}$)&#39;</span><span class="p">)</span>
-    <span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="sa">r</span><span class="s1">&#39;Viscosity ($\mathrm{Pa\,s}$)&#39;</span><span class="p">)</span>
+    <span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="sa">r</span><span class="s1">'Shear rate ($\mathrm{s^{-1}}$)'</span><span class="p">)</span>
+    <span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="sa">r</span><span class="s1">'Viscosity ($\mathrm{Pa\,s}$)'</span><span class="p">)</span>
     <span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">legend</span><span class="p">()</span>
 
     <span class="c1"># Piezoviscosity</span>
@@ -599,16 +599,16 @@ Below is an overview of fluid models currently implemented <code class="docutils
     <span class="k">for</span> <span class="n">model</span> <span class="ow">in</span> <span class="p">[</span><span class="n">barus</span><span class="p">,</span> <span class="n">roelands</span><span class="p">]:</span>
 
         <span class="k">with</span> <span class="n">io</span><span class="o">.</span><span class="n">StringIO</span><span class="p">(</span><span class="n">model</span><span class="p">)</span> <span class="k">as</span> <span class="n">file</span><span class="p">:</span>
-            <span class="n">inp</span> <span class="o">=</span> <span class="n">read_yaml_input</span><span class="p">(</span><span class="n">file</span><span class="p">)[</span><span class="s1">&#39;properties&#39;</span><span class="p">]</span>
+            <span class="n">inp</span> <span class="o">=</span> <span class="n">read_yaml_input</span><span class="p">(</span><span class="n">file</span><span class="p">)[</span><span class="s1">'properties'</span><span class="p">]</span>
 
-        <span class="n">mu0</span> <span class="o">=</span> <span class="n">inp</span><span class="p">[</span><span class="s1">&#39;shear&#39;</span><span class="p">]</span>
-        <span class="n">name</span> <span class="o">=</span> <span class="n">inp</span><span class="p">[</span><span class="s1">&#39;piezo&#39;</span><span class="p">][</span><span class="s1">&#39;name&#39;</span><span class="p">]</span>
-        <span class="n">viscosity</span> <span class="o">=</span> <span class="n">mu0</span> <span class="o">*</span> <span class="n">piezoviscosity</span><span class="p">(</span><span class="n">pressure</span><span class="p">,</span> <span class="n">mu0</span><span class="p">,</span> <span class="n">inp</span><span class="p">[</span><span class="s1">&#39;piezo&#39;</span><span class="p">])</span>
+        <span class="n">mu0</span> <span class="o">=</span> <span class="n">inp</span><span class="p">[</span><span class="s1">'shear'</span><span class="p">]</span>
+        <span class="n">name</span> <span class="o">=</span> <span class="n">inp</span><span class="p">[</span><span class="s1">'piezo'</span><span class="p">][</span><span class="s1">'name'</span><span class="p">]</span>
+        <span class="n">viscosity</span> <span class="o">=</span> <span class="n">mu0</span> <span class="o">*</span> <span class="n">piezoviscosity</span><span class="p">(</span><span class="n">pressure</span><span class="p">,</span> <span class="n">mu0</span><span class="p">,</span> <span class="n">inp</span><span class="p">[</span><span class="s1">'piezo'</span><span class="p">])</span>
 
         <span class="n">ax</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">loglog</span><span class="p">(</span><span class="n">pressure</span><span class="p">,</span> <span class="n">viscosity</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="n">name</span><span class="p">)</span>
 
-    <span class="n">ax</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="sa">r</span><span class="s1">&#39;Pressure ($\mathrm</span><span class="si">{Pa}</span><span class="s1">$)&#39;</span><span class="p">)</span>
-    <span class="n">ax</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="sa">r</span><span class="s1">&#39;Viscosity ($\mathrm{Pa\,s}$)&#39;</span><span class="p">)</span>
+    <span class="n">ax</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="sa">r</span><span class="s1">'Pressure ($\mathrm</span><span class="si">{Pa}</span><span class="s1">$)'</span><span class="p">)</span>
+    <span class="n">ax</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="sa">r</span><span class="s1">'Viscosity ($\mathrm{Pa\,s}$)'</span><span class="p">)</span>
     <span class="n">ax</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">legend</span><span class="p">()</span>
 
     <span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
@@ -727,7 +727,7 @@ Below is an overview of fluid models currently implemented <code class="docutils
 *************************************************************
 </pre></div>
 </div>
-<img alt="../_images/98af73134e5346e3d8df82ea703ad6c8cab191ac1fdbd1a1a8480034330bbd08.png" src="../_images/98af73134e5346e3d8df82ea703ad6c8cab191ac1fdbd1a1a8480034330bbd08.png" />
+<img alt="../_images/220cb131deaaec0f951d5c8b05df91d03770e43a39bb675a2afe5c431806f035.png" src="../_images/220cb131deaaec0f951d5c8b05df91d03770e43a39bb675a2afe5c431806f035.png" />
 </div>
 </div>
 </section>

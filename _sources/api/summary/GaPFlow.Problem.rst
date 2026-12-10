@@ -34,6 +34,7 @@
       ~Problem.cfl
       ~Problem.converged
       ~Problem.dt_crit
+      ~Problem.is_anisotropic
       ~Problem.kinetic_energy
       ~Problem.mass
       ~Problem.q
@@ -41,5 +42,6 @@
       ~Problem.q_has_negative_density
       ~Problem.q_is_valid
       ~Problem.v_max
+      ~Problem.v_sound
    
    

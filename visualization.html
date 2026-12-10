@@ -52,7 +52,7 @@
     <link rel="prev" title="Quick start" href="quickstart.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="1.1.1.dev31" />
+  <meta name="docsearch:version" content="1.2.1.dev11" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -503,7 +503,9 @@ simulation output folders might show:</p>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-g</span></code>, <code class="docutils literal notranslate"><span class="pre">--gp</span></code></p></td>
 <td><p>flag</p></td>
 <td><p>off</p></td>
-<td><p>Include Gaussian Process history data (<code class="docutils literal notranslate"><span class="pre">gp_zz.csv</span></code> and <code class="docutils literal notranslate"><span class="pre">gp_xz.csv</span></code>).</p></td>
+<td><p>Include Gaussian Process history data, one column per GP model found: wall stresses
+(<code class="docutils literal notranslate"><span class="pre">gp_zz.csv</span></code>, <code class="docutils literal notranslate"><span class="pre">gp_xz.csv</span></code>, <code class="docutils literal notranslate"><span class="pre">gp_yz.csv</span></code>) and lateral normal stresses (<code class="docutils literal notranslate"><span class="pre">gp_lat.csv</span></code>
+for the mean of xx and yy, or <code class="docutils literal notranslate"><span class="pre">gp_xx.csv</span></code> and <code class="docutils literal notranslate"><span class="pre">gp_yy.csv</span></code>).</p></td>
 </tr>
 </tbody>
 </table>

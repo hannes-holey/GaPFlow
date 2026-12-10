@@ -52,7 +52,7 @@
     <link rel="prev" title="GaPFlow.Problem" href="GaPFlow.Problem.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="1.1.1.dev31" />
+  <meta name="docsearch:version" content="1.2.1.dev11" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -390,14 +390,20 @@
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.Xtrain_target"><code class="docutils literal notranslate"><span class="pre">Database.Xtrain_target</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.Y_scale"><code class="docutils literal notranslate"><span class="pre">Database.Y_scale</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.Y_shift"><code class="docutils literal notranslate"><span class="pre">Database.Y_shift</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.Ylat_scale"><code class="docutils literal notranslate"><span class="pre">Database.Ylat_scale</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.Ylat_shift"><code class="docutils literal notranslate"><span class="pre">Database.Ylat_shift</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.Ytrain"><code class="docutils literal notranslate"><span class="pre">Database.Ytrain</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.Ytrain_err"><code class="docutils literal notranslate"><span class="pre">Database.Ytrain_err</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.Ytrain_lateral"><code class="docutils literal notranslate"><span class="pre">Database.Ytrain_lateral</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.Ytrain_lateral_err"><code class="docutils literal notranslate"><span class="pre">Database.Ytrain_lateral_err</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.add_data"><code class="docutils literal notranslate"><span class="pre">Database.add_data()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.config"><code class="docutils literal notranslate"><span class="pre">Database.config</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.get_readme_list_local"><code class="docutils literal notranslate"><span class="pre">Database.get_readme_list_local()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.get_readme_list_remote"><code class="docutils literal notranslate"><span class="pre">Database.get_readme_list_remote()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.has_lateral_stress"><code class="docutils literal notranslate"><span class="pre">Database.has_lateral_stress</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.has_mock_md"><code class="docutils literal notranslate"><span class="pre">Database.has_mock_md</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.initialize"><code class="docutils literal notranslate"><span class="pre">Database.initialize()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.lateral_mask"><code class="docutils literal notranslate"><span class="pre">Database.lateral_mask</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.md_config"><code class="docutils literal notranslate"><span class="pre">Database.md_config</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.num_extra_features"><code class="docutils literal notranslate"><span class="pre">Database.num_extra_features</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.num_features"><code class="docutils literal notranslate"><span class="pre">Database.num_features</span></code></a></li>
@@ -498,17 +504,35 @@ and optional dtool integration for persistent dataset storage.</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.Database.Y_shift" title="GaPFlow.Database.Y_shift"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Y_shift</span></code></a></p></td>
 <td><p>Normalization constants for observations</p></td>
 </tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.Database.Ylat_scale" title="GaPFlow.Database.Ylat_scale"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Ylat_scale</span></code></a></p></td>
+<td><p>Normalization scale of the lateral normal stresses.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.Database.Ylat_shift" title="GaPFlow.Database.Ylat_shift"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Ylat_shift</span></code></a></p></td>
+<td><p>Normalization shift of the lateral normal stresses.</p></td>
+</tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.Database.Ytrain" title="GaPFlow.Database.Ytrain"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Ytrain</span></code></a></p></td>
 <td><p>Normalized observations of shape (Ntrain, 13).</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.Database.Ytrain_err" title="GaPFlow.Database.Ytrain_err"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Ytrain_err</span></code></a></p></td>
 <td><p>Normalized observation error of shape (Ntrain, 13).</p></td>
 </tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.Database.Ytrain_lateral" title="GaPFlow.Database.Ytrain_lateral"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Ytrain_lateral</span></code></a></p></td>
+<td><p>Normalized lateral normal stresses (xx, yy) of shape (Ntrain, 2), NaN if missing.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.Database.Ytrain_lateral_err" title="GaPFlow.Database.Ytrain_lateral_err"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Ytrain_lateral_err</span></code></a></p></td>
+<td><p>Normalized standard error of the lateral normal stresses of shape (Ntrain, 2).</p></td>
+</tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.Database.config" title="GaPFlow.Database.config"><code class="xref py py-obj docutils literal notranslate"><span class="pre">config</span></code></a></p></td>
 <td><p>Configuration parameters of the database object.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.Database.has_mock_md" title="GaPFlow.Database.has_mock_md"><code class="xref py py-obj docutils literal notranslate"><span class="pre">has_mock_md</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.Database.has_lateral_stress" title="GaPFlow.Database.has_lateral_stress"><code class="xref py py-obj docutils literal notranslate"><span class="pre">has_lateral_stress</span></code></a></p></td>
+<td><p>True if any training sample contains the lateral normal stresses.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.Database.has_mock_md" title="GaPFlow.Database.has_mock_md"><code class="xref py py-obj docutils literal notranslate"><span class="pre">has_mock_md</span></code></a></p></td>
 <td><p>Flag that indicates whether the attached MD runner is a 'mock' object.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.Database.lateral_mask" title="GaPFlow.Database.lateral_mask"><code class="xref py py-obj docutils literal notranslate"><span class="pre">lateral_mask</span></code></a></p></td>
+<td><p>True for the training samples that contain both lateral normal stresses, shape (Ntrain,).</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.Database.md_config" title="GaPFlow.Database.md_config"><code class="xref py py-obj docutils literal notranslate"><span class="pre">md_config</span></code></a></p></td>
 <td><p>Configuration parameters of the attached MD runner object.</p></td>
@@ -568,6 +592,18 @@ and optional dtool integration for persistent dataset storage.</p>
 </dd></dl>
 
 <dl class="py property">
+<dt class="sig sig-object py" id="GaPFlow.Database.Ylat_scale">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">Ylat_scale</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Array</span></span><a class="headerlink" href="#GaPFlow.Database.Ylat_scale" title="Link to this definition">#</a></dt>
+<dd><p>Normalization scale of the lateral normal stresses.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="GaPFlow.Database.Ylat_shift">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">Ylat_shift</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Array</span></span><a class="headerlink" href="#GaPFlow.Database.Ylat_shift" title="Link to this definition">#</a></dt>
+<dd><p>Normalization shift of the lateral normal stresses.</p>
+</dd></dl>
+
+<dl class="py property">
 <dt class="sig sig-object py" id="GaPFlow.Database.Ytrain">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">Ytrain</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Float</span><span class="p"><span class="pre">[</span></span><span class="pre">Array</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="s"><span class="pre">'Ntrain</span> <span class="pre">13'</span></span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#GaPFlow.Database.Ytrain" title="Link to this definition">#</a></dt>
 <dd><p>Normalized observations of shape (Ntrain, 13).</p>
@@ -577,6 +613,18 @@ and optional dtool integration for persistent dataset storage.</p>
 <dt class="sig sig-object py" id="GaPFlow.Database.Ytrain_err">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">Ytrain_err</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Float</span><span class="p"><span class="pre">[</span></span><span class="pre">Array</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="s"><span class="pre">'Ntrain</span> <span class="pre">13'</span></span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#GaPFlow.Database.Ytrain_err" title="Link to this definition">#</a></dt>
 <dd><p>Normalized observation error of shape (Ntrain, 13).</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="GaPFlow.Database.Ytrain_lateral">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">Ytrain_lateral</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Array</span></span><a class="headerlink" href="#GaPFlow.Database.Ytrain_lateral" title="Link to this definition">#</a></dt>
+<dd><p>Normalized lateral normal stresses (xx, yy) of shape (Ntrain, 2), NaN if missing.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="GaPFlow.Database.Ytrain_lateral_err">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">Ytrain_lateral_err</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Array</span></span><a class="headerlink" href="#GaPFlow.Database.Ytrain_lateral_err" title="Link to this definition">#</a></dt>
+<dd><p>Normalized standard error of the lateral normal stresses of shape (Ntrain, 2).</p>
 </dd></dl>
 
 <dl class="py method">
@@ -601,6 +649,8 @@ and optional dtool integration for persistent dataset storage.</p>
 <span class="sig-name descname"><span class="pre">get_readme_list_local</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">training_path</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#GaPFlow.Database.get_readme_list_local" title="Link to this definition">#</a></dt>
 <dd><p>Get list of dtool README files for existing MD runs
 from a local directory.</p>
+<p>The datasets are sorted by name (for datasets written by GaPFlow, by
+creation time), independent of the order of the directory listing.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Returns<span class="colon">:</span></dt>
 <dd class="field-odd"><p>List of dicts containing the readme content</p>
@@ -629,6 +679,12 @@ query string to select data.</p>
 </dd></dl>
 
 <dl class="py property">
+<dt class="sig sig-object py" id="GaPFlow.Database.has_lateral_stress">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">has_lateral_stress</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></span><a class="headerlink" href="#GaPFlow.Database.has_lateral_stress" title="Link to this definition">#</a></dt>
+<dd><p>True if any training sample contains the lateral normal stresses.</p>
+</dd></dl>
+
+<dl class="py property">
 <dt class="sig sig-object py" id="GaPFlow.Database.has_mock_md">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">has_mock_md</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></span><a class="headerlink" href="#GaPFlow.Database.has_mock_md" title="Link to this definition">#</a></dt>
 <dd><p>Flag that indicates whether the attached MD runner is a ‘mock’ object.</p>
@@ -646,6 +702,12 @@ query string to select data.</p>
 </ul>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="GaPFlow.Database.lateral_mask">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">lateral_mask</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Array</span></span><a class="headerlink" href="#GaPFlow.Database.lateral_mask" title="Link to this definition">#</a></dt>
+<dd><p>True for the training samples that contain both lateral normal stresses, shape (Ntrain,).</p>
 </dd></dl>
 
 <dl class="py property">
@@ -762,14 +824,20 @@ also for the attached MD runner object.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.Xtrain_target"><code class="docutils literal notranslate"><span class="pre">Database.Xtrain_target</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.Y_scale"><code class="docutils literal notranslate"><span class="pre">Database.Y_scale</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.Y_shift"><code class="docutils literal notranslate"><span class="pre">Database.Y_shift</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.Ylat_scale"><code class="docutils literal notranslate"><span class="pre">Database.Ylat_scale</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.Ylat_shift"><code class="docutils literal notranslate"><span class="pre">Database.Ylat_shift</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.Ytrain"><code class="docutils literal notranslate"><span class="pre">Database.Ytrain</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.Ytrain_err"><code class="docutils literal notranslate"><span class="pre">Database.Ytrain_err</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.Ytrain_lateral"><code class="docutils literal notranslate"><span class="pre">Database.Ytrain_lateral</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.Ytrain_lateral_err"><code class="docutils literal notranslate"><span class="pre">Database.Ytrain_lateral_err</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.add_data"><code class="docutils literal notranslate"><span class="pre">Database.add_data()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.config"><code class="docutils literal notranslate"><span class="pre">Database.config</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.get_readme_list_local"><code class="docutils literal notranslate"><span class="pre">Database.get_readme_list_local()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.get_readme_list_remote"><code class="docutils literal notranslate"><span class="pre">Database.get_readme_list_remote()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.has_lateral_stress"><code class="docutils literal notranslate"><span class="pre">Database.has_lateral_stress</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.has_mock_md"><code class="docutils literal notranslate"><span class="pre">Database.has_mock_md</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.initialize"><code class="docutils literal notranslate"><span class="pre">Database.initialize()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.lateral_mask"><code class="docutils literal notranslate"><span class="pre">Database.lateral_mask</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.md_config"><code class="docutils literal notranslate"><span class="pre">Database.md_config</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.num_extra_features"><code class="docutils literal notranslate"><span class="pre">Database.num_extra_features</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.Database.num_features"><code class="docutils literal notranslate"><span class="pre">Database.num_features</span></code></a></li>

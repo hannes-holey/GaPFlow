@@ -15,7 +15,9 @@
    
       ~LennardJones.__init__
       ~LennardJones.build_input_files
+      ~LennardJones.read_lateral_output
       ~LennardJones.read_output
+      ~LennardJones.read_wall_output
       ~LennardJones.run
    
    
@@ -28,6 +30,7 @@
    
       ~LennardJones.dtool_basepath
       ~LennardJones.name
+      ~LennardJones.stress_unit
       ~LennardJones.params
       ~LennardJones.main_file
       ~LennardJones.num_worker

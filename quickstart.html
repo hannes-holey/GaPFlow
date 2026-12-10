@@ -52,7 +52,7 @@
     <link rel="prev" title="GaPFlow" href="index.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="1.1.1.dev31" />
+  <meta name="docsearch:version" content="1.2.1.dev11" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -423,7 +423,7 @@ You need to have MPI installed (e.g. via <code class="docutils literal notransla
 <span class="n">Shared</span> <span class="n">lib</span><span class="p">:</span> <span class="o">&lt;</span><span class="n">path</span><span class="o">-</span><span class="n">to</span><span class="o">-</span><span class="n">your</span><span class="o">-</span><span class="n">python</span><span class="o">-</span><span class="n">env</span><span class="o">&gt;/</span><span class="n">lib</span><span class="o">/</span><span class="n">python3</span><span class="o">.</span><span class="n">X</span><span class="o">/</span><span class="n">site</span><span class="o">-</span><span class="n">packages</span><span class="o">/</span><span class="n">GaPFlow</span><span class="o">/</span><span class="n">_vendor</span><span class="o">/</span><span class="n">lammps</span><span class="o">/</span><span class="n">liblammps_mpi</span><span class="o">.</span><span class="p">[</span><span class="n">so</span><span class="p">,</span><span class="n">dylib</span><span class="p">]</span>
 <span class="n">MPI</span><span class="p">:</span> <span class="kc">True</span>
 <span class="n">mpi4py</span><span class="p">:</span> <span class="kc">True</span>
-<span class="n">packages</span><span class="p">:</span> <span class="p">[</span><span class="s1">&#39;EXTRA-FIX&#39;</span><span class="p">,</span> <span class="s1">&#39;MANYBODY&#39;</span><span class="p">,</span> <span class="s1">&#39;MOLECULE&#39;</span><span class="p">]</span>
+<span class="n">packages</span><span class="p">:</span> <span class="p">[</span><span class="s1">'EXTRA-FIX'</span><span class="p">,</span> <span class="s1">'MANYBODY'</span><span class="p">,</span> <span class="s1">'MOLECULE'</span><span class="p">]</span>
 
 <span class="o">==========</span>
 <span class="n">muGrid</span>
@@ -448,10 +448,10 @@ file might look like this:</p>
 <span class="w">    </span><span class="nt">dy</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1.</span>
 <span class="w">    </span><span class="nt">Nx</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">100</span>
 <span class="w">    </span><span class="nt">Ny</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
-<span class="w">    </span><span class="nt">xE</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">&#39;D&#39;</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">&#39;N&#39;</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">&#39;N&#39;</span><span class="p p-Indicator">]</span>
-<span class="w">    </span><span class="nt">xW</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">&#39;D&#39;</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">&#39;N&#39;</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">&#39;N&#39;</span><span class="p p-Indicator">]</span>
-<span class="w">    </span><span class="nt">yS</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">&#39;P&#39;</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">&#39;P&#39;</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">&#39;P&#39;</span><span class="p p-Indicator">]</span>
-<span class="w">    </span><span class="nt">yN</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">&#39;P&#39;</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">&#39;P&#39;</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">&#39;P&#39;</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">xE</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">'D'</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">'N'</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">'N'</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">xW</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">'D'</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">'N'</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">'N'</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">yS</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">'P'</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">'P'</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">'P'</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">yN</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">'P'</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">'P'</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">'P'</span><span class="p p-Indicator">]</span>
 <span class="w">    </span><span class="nt">xE_D</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">877.7007</span>
 <span class="w">    </span><span class="nt">xW_D</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">877.7007</span>
 <span class="nt">geometry</span><span class="p">:</span>
@@ -485,7 +485,7 @@ the examples directory.</p>
 <p>or from a Python script</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">GaPFlow.problem</span><span class="w"> </span><span class="kn">import</span> <span class="n">Problem</span>
 
-<span class="n">myProblem</span> <span class="o">=</span> <span class="n">Problem</span><span class="o">.</span><span class="n">from_yaml</span><span class="p">(</span><span class="s1">&#39;my_input_file.yaml&#39;</span><span class="p">)</span>
+<span class="n">myProblem</span> <span class="o">=</span> <span class="n">Problem</span><span class="o">.</span><span class="n">from_yaml</span><span class="p">(</span><span class="s1">'my_input_file.yaml'</span><span class="p">)</span>
 <span class="n">myProblem</span><span class="o">.</span><span class="n">run</span><span class="p">()</span>
 </pre></div>
 </div>

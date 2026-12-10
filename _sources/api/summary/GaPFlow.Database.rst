@@ -35,10 +35,16 @@
       ~Database.Xtrain_target
       ~Database.Y_scale
       ~Database.Y_shift
+      ~Database.Ylat_scale
+      ~Database.Ylat_shift
       ~Database.Ytrain
       ~Database.Ytrain_err
+      ~Database.Ytrain_lateral
+      ~Database.Ytrain_lateral_err
       ~Database.config
+      ~Database.has_lateral_stress
       ~Database.has_mock_md
+      ~Database.lateral_mask
       ~Database.md_config
       ~Database.num_extra_features
       ~Database.num_features

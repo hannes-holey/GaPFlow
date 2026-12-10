@@ -52,7 +52,7 @@
     <link rel="prev" title="GaPFlow.models.BulkStress" href="GaPFlow.models.BulkStress.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="1.1.1.dev31" />
+  <meta name="docsearch:version" content="1.2.1.dev11" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -528,7 +528,7 @@
 <td><p>Output scaling factor used for normalization.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.models.WallStress.Yshift" title="GaPFlow.models.WallStress.Yshift"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Yshift</span></code></a></p></td>
-<td><p>Output scaling factor used for normalization.</p></td>
+<td><p>Output shift used for normalization.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.models.WallStress.Ytrain" title="GaPFlow.models.WallStress.Ytrain"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Ytrain</span></code></a></p></td>
 <td><p>Normalized training outputs for GP corresponding to the lower and upper wall stress.</p></td>
@@ -698,9 +698,11 @@
 <dt class="sig sig-object py" id="GaPFlow.models.WallStress.Yscale">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">Yscale</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Array</span></span><a class="headerlink" href="#GaPFlow.models.WallStress.Yscale" title="Link to this definition">#</a></dt>
 <dd><p>Output scaling factor used for normalization.</p>
+<p>Common to both walls, because the two outputs share the kernel
+(amplitude, length scales and noise) and the predictive variance.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Returns<span class="colon">:</span></dt>
-<dd class="field-odd"><p>Scalar-like array representing the maximum of selected Y scales.</p>
+<dd class="field-odd"><p>Scalar, the larger of the scales of the lower and upper wall.</p>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
 <dd class="field-even"><p>jax.Array</p>
@@ -711,10 +713,12 @@
 <dl class="py property">
 <dt class="sig sig-object py" id="GaPFlow.models.WallStress.Yshift">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">Yshift</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Array</span></span><a class="headerlink" href="#GaPFlow.models.WallStress.Yshift" title="Link to this definition">#</a></dt>
-<dd><p>Output scaling factor used for normalization.</p>
+<dd><p>Output shift used for normalization.</p>
+<p>One per wall: the shift is the prior mean of the zero-mean GP, which
+differs between the walls.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Returns<span class="colon">:</span></dt>
-<dd class="field-odd"><p>Scalar-like array representing the maximum of selected Y scales.</p>
+<dd class="field-odd"><p>Shifts of the lower and upper wall, shape (2,).</p>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
 <dd class="field-even"><p>jax.Array</p>

@@ -54,7 +54,7 @@
     <link rel="prev" title="8. Gaussian process regression with MD data" href="08_gp_md.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="1.1.1.dev31" />
+  <meta name="docsearch:version" content="1.2.1.dev11" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -425,23 +425,17 @@
 <h3>Green’s Function Approach<a class="headerlink" href="#green-s-function-approach" title="Link to this heading">#</a></h3>
 <p>Assuming that the elastic deformation of the surfaces responds on a shorter timescale than the fluid-dynamic system, we demand the stresses <span class="math notranslate nohighlight">\(\sigma\)</span> in the material to be in equilibrium (<span class="math notranslate nohighlight">\(\frac{\partial \underline{\sigma}}{\partial t} = 0\)</span>), leading to the Navier-Lame equation.</p>
 <div class="math notranslate nohighlight">
-\[
-\nabla \cdot \underline{\sigma} = 0
-\]</div>
+\[\nabla \cdot \underline{\sigma} = 0\]</div>
 <p>After putting in Hooke’s law relating stress to strain or displacement <span class="math notranslate nohighlight">\(u\)</span>, respectively, we obtain a non-linear PDE in three dimensions. With some tricks, this system can be analytically solved for specific cases, see e.g. <a class="reference external" href="https://doi.org/10.1017/CBO9781139171731">Johnson, Cambridge University Press, 2012. Contact Mechanics</a>.</p>
 <div class="math notranslate nohighlight">
-\[
-\mu \nabla^2 \mathbf{u} + (\lambda + \mu) \nabla (\nabla \cdot \mathbf{u}) = 0
-\]</div>
+\[\mu \nabla^2 \mathbf{u} + (\lambda + \mu) \nabla (\nabla \cdot \mathbf{u}) = 0\]</div>
 <p>To obtain the fundamental solution (Green’s function) for our approach, we solve the problem of a normal point force <span class="math notranslate nohighlight">\(F_z\)</span> acting on a infinite surface in <span class="math notranslate nohighlight">\(x\)</span>- and <span class="math notranslate nohighlight">\(y\)</span>-direction (infinite half-space) without any tangential or body forces. With this solution we can then calculate the normal displacement:</p>
 <p>This is the <strong>essence of this approach</strong>: Solution of the displacement <span class="math notranslate nohighlight">\(u_z(x,y)\)</span> is obtained by convolution of the Green’s function <span class="math notranslate nohighlight">\(G(x,y)\)</span> with the pressure field <span class="math notranslate nohighlight">\(p(x,y)\)</span> over the domain <span class="math notranslate nohighlight">\(A_G\)</span>. Note that <span class="math notranslate nohighlight">\(G(x,y)\)</span> only needs to be computed once.</p>
 <div class="math notranslate nohighlight">
-\[\begin{split}
-\begin{aligned}
+\[\begin{split}\begin{aligned}
 u_z(x, y) &amp; =\int_{A_G} G\left(x-x^{\prime}, y-y^{\prime}\right) p\left(x^{\prime}, y^{\prime}\right) d x^{\prime} d y^{\prime} \\
 &amp; =G(x, y) * p(x, y)
-\end{aligned}
-\end{split}\]</div>
+\end{aligned}\end{split}\]</div>
 <p>The Green’s function is different for periodic and non-periodic boundary conditions. See the following sections for details on</p>
 <ul class="simple">
 <li><p>periodic solution</p></li>
@@ -453,9 +447,7 @@ u_z(x, y) &amp; =\int_{A_G} G\left(x-x^{\prime}, y-y^{\prime}\right) p\left(x^{\
 <h4>Periodic Solution<a class="headerlink" href="#periodic-solution" title="Link to this heading">#</a></h4>
 <p>For periodic boundary conditions, the system can be solved in Fourier space. The resulting Fourier space Green’s function takes the form:</p>
 <div class="math notranslate nohighlight">
-\[
-\tilde{G}_{\text{per}}(\vec{q}) = \frac{2}{E_{eff} \vert \vec{q} \vert}
-\]</div>
+\[\tilde{G}_{\text{per}}(\vec{q}) = \frac{2}{E_{eff} \vert \vec{q} \vert}\]</div>
 <p>with the effective Young’s modulus <span class="math notranslate nohighlight">\(E_{eff}\)</span> and the wavevector <span class="math notranslate nohighlight">\(\vec{q}\)</span>. Note that we assume infinite thickness of the elastic half space. We set <span class="math notranslate nohighlight">\(\tilde{G}(q_0) = 0\)</span>, resulting in the mean displacement being zero.</p>
 </section>
 <hr class="docutils" />
@@ -463,25 +455,19 @@ u_z(x, y) &amp; =\int_{A_G} G\left(x-x^{\prime}, y-y^{\prime}\right) p\left(x^{\
 <h4>Non-Periodic Solution<a class="headerlink" href="#non-periodic-solution" title="Link to this heading">#</a></h4>
 <p>The non-periodic, real-space Green’s function takes the form</p>
 <div class="math notranslate nohighlight">
-\[
-G_{\text{nonper}}(x,y) = \frac{1}{\pi E_{eff}} \cdot \frac{1}{\sqrt{x^2 + y^2}}
-\]</div>
+\[G_{\text{nonper}}(x,y) = \frac{1}{\pi E_{eff}} \cdot \frac{1}{\sqrt{x^2 + y^2}}\]</div>
 <p>with a singular point at the origin. To manage this singularity, the problem can be regularized by discretizing the domain into rectangles and to assume constant pressure over these rectangles.</p>
 <p>By that, we obtain the real space solution for displacement of a general point <span class="math notranslate nohighlight">\((x, y)\)</span> due to a uniform pressure acting on a rectangular area <span class="math notranslate nohighlight">\(2a \cdot 2b\)</span> with center in the origin</p>
 <div class="math notranslate nohighlight">
-\[
-G_{\text{nonper}}(x, y) = \frac{1 - \nu^2}{\pi E} \int_{-a}^{a} \, \int _{-b}^{b} \frac{1}{\sqrt{(x - \xi)^2 + (y - \eta)^2}} \, d\xi\, d\eta
-\]</div>
+\[G_{\text{nonper}}(x, y) = \frac{1 - \nu^2}{\pi E} \int_{-a}^{a} \, \int _{-b}^{b} \frac{1}{\sqrt{(x - \xi)^2 + (y - \eta)^2}} \, d\xi\, d\eta\]</div>
 <p>with the analytic solution</p>
 <div class="math notranslate nohighlight">
-\[\begin{split}
-\begin{aligned}
+\[\begin{split}\begin{aligned}
 \frac{\pi E}{1-\nu^2} G_{\text{nonper}}(x, y) &amp;=  (x+a) \ln \left[\frac{(y+b)+\sqrt{(y+b)^2+(x+a)^2}}{(y-b)+\sqrt{(y-b)^2+(x+a)^2}}\right] \\
 &amp;+(y+b) \ln \left[\frac{(x+a)+\sqrt{(y+b)^2+(x+a)^2}}{(x-a)+\sqrt{(y+b)^2+(x-a)^2}}\right] \\
 &amp;+(x-a) \ln \left[\frac{(y-b)+\sqrt{(y-b)^2+(x-a)^2}}{(y+b)+\sqrt{(y+b)^2+(x-a)^2}}\right] \\
 &amp;+(y-b) \ln \left[\frac{(x-a)+\sqrt{(y-b)^2+(x-a)^2}}{(x+a)+\sqrt{(y-b)^2+(x+a)^2}}\right]
-\end{aligned}
-\end{split}\]</div>
+\end{aligned}\end{split}\]</div>
 </section>
 <hr class="docutils" />
 <section id="semi-periodic-solution">
@@ -490,9 +476,7 @@ G_{\text{nonper}}(x, y) = \frac{1 - \nu^2}{\pi E} \int_{-a}^{a} \, \int _{-b}^{b
 <p>Here, we numerically approximate the Green’s function by using the non-periodic solution and adding up periodic images in the direction where we want periodicity.
 For example, for periodicity in <span class="math notranslate nohighlight">\(x\)</span>-direction and non-periodicity in <span class="math notranslate nohighlight">\(y\)</span>-direction:</p>
 <div class="math notranslate nohighlight">
-\[
-G_{\text{semi}}(x,y) = \sum_{i=-n}^{n} G_{\text{nonper}}(x + i \cdot L_{x}, y)
-\]</div>
+\[G_{\text{semi}}(x,y) = \sum_{i=-n}^{n} G_{\text{nonper}}(x + i \cdot L_{x}, y)\]</div>
 <p>with the length of the domain in <span class="math notranslate nohighlight">\(x\)</span>-direction <span class="math notranslate nohighlight">\(L_x\)</span> and the number of summed periodic images in both positive and negative direction <span class="math notranslate nohighlight">\(n\)</span>. For our purposes, we assume <span class="math notranslate nohighlight">\(n = 10\)</span> providing sufficient accuracy.</p>
 </section>
 <hr class="docutils" />
@@ -545,7 +529,7 @@ G_{\text{semi}}(x,y) = \sum_{i=-n}^{n} G_{\text{nonper}}(x + i \cdot L_{x}, y)
 <p>This example shall highlight the deformation with periodic boundary conditions. Therefore we analyze a 1D journal slider and assume periodicity. Similar to the previous example, we assume a rather soft material with <span class="math notranslate nohighlight">\(E = 5\)</span> GPa to obtain significant deformation without requiring pressures in the GPa range.</p>
 <div class="cell docutils container">
 <div class="cell_input docutils container">
-<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">sim</span> <span class="o">=</span> <span class="s2">&quot;&quot;&quot;</span>
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">sim</span> <span class="o">=</span> <span class="s2">"""</span>
 <span class="s2">options:</span>
 <span class="s2">    output: data/journal</span>
 <span class="s2">    write_freq: 1000</span>
@@ -555,10 +539,10 @@ G_{\text{semi}}(x,y) = \sum_{i=-n}^{n} G_{\text{nonper}}(x + i \cdot L_{x}, y)
 <span class="s2">    dy: 1.</span>
 <span class="s2">    Nx: 100</span>
 <span class="s2">    Ny: 1</span>
-<span class="s2">    xE: [&#39;P&#39;, &#39;P&#39;, &#39;P&#39;]</span>
-<span class="s2">    xW: [&#39;P&#39;, &#39;P&#39;, &#39;P&#39;]</span>
-<span class="s2">    yS: [&#39;P&#39;, &#39;P&#39;, &#39;P&#39;]</span>
-<span class="s2">    yN: [&#39;P&#39;, &#39;P&#39;, &#39;P&#39;]</span>
+<span class="s2">    xE: ['P', 'P', 'P']</span>
+<span class="s2">    xW: ['P', 'P', 'P']</span>
+<span class="s2">    yS: ['P', 'P', 'P']</span>
+<span class="s2">    yN: ['P', 'P', 'P']</span>
 <span class="s2">geometry:</span>
 <span class="s2">    type: journal</span>
 <span class="s2">    CR: 1.e-2</span>
@@ -584,7 +568,7 @@ G_{\text{semi}}(x,y) = \sum_{i=-n}^{n} G_{\text{nonper}}(x + i \cdot L_{x}, y)
 <span class="s2">        E: 5e09</span>
 <span class="s2">        v: 0.3</span>
 <span class="s2">        alpha_underrelax: 1e-04</span>
-<span class="s2">&quot;&quot;&quot;</span>
+<span class="s2">"""</span>
 </pre></div>
 </div>
 </div>
@@ -662,7 +646,7 @@ G_{\text{semi}}(x,y) = \sum_{i=-n}^{n} G_{\text{nonper}}(x + i \cdot L_{x}, y)
 *                  PROBLEM SETUP COMPLETED                  *
 *************************************************************
                                                              
-     Writing output into: data/2026-07-20_152644_journal
+     Writing output into: data/2026-12-10_152959_journal
 </pre></div>
 </div>
 </div>
@@ -676,7 +660,7 @@ G_{\text{semi}}(x,y) = \sum_{i=-n}^{n} G_{\text{nonper}}(x + i \cdot L_{x}, y)
 </div>
 </div>
 <div class="cell_output docutils container">
-<img alt="../_images/4c12dd73193c8054d830baaa221fbd7a76c00b7b170445ac88558e7250b9fea5.png" src="../_images/4c12dd73193c8054d830baaa221fbd7a76c00b7b170445ac88558e7250b9fea5.png" />
+<img alt="../_images/d9ce84c07cdd0ba8609810e9b5c49d07c45e813fbc245e952846e9b9fa92cf90.png" src="../_images/d9ce84c07cdd0ba8609810e9b5c49d07c45e813fbc245e952846e9b9fa92cf90.png" />
 </div>
 </div>
 <p>Run the simulation and observe the result:</p>
@@ -732,12 +716,12 @@ Step   Timestep   Time       CFL        Residual
 37000  1.8982e-10 7.0232e-06 2.5000e-01 3.7756e-07
 37652  1.8982e-10 7.1470e-06 2.5000e-01 7.4812e-09
 =================================
-Total walltime   : 0:02:06
-(298.48 steps/s)
+Total walltime   : 0:01:24
+(443.94 steps/s)
 =================================
 </pre></div>
 </div>
-<img alt="../_images/1b154bd2998bf6ad3ff333ce4b3f7ff908155a115322e23acafded0d82c2ba71.png" src="../_images/1b154bd2998bf6ad3ff333ce4b3f7ff908155a115322e23acafded0d82c2ba71.png" />
+<img alt="../_images/50953752ae2cf093e283ab127bbe46fd3e9d902dd3819352f42c16b8db18a1b8.png" src="../_images/50953752ae2cf093e283ab127bbe46fd3e9d902dd3819352f42c16b8db18a1b8.png" />
 </div>
 </div>
 <p>We can also generate an animation of the solution process (make sure you have the ipympl package installed):</p>
@@ -933,42 +917,42 @@ input[type=range].anim-slider {
 </style>
 
 <div class="animation">
-  <img id="_anim_imgf017ece944624e8ea9b089c71ae74ef4">
+  <img id="_anim_img795734cc2bd2403c8bdf599265f04c53">
   <div class="anim-controls">
-    <input id="_anim_sliderf017ece944624e8ea9b089c71ae74ef4" type="range" class="anim-slider"
+    <input id="_anim_slider795734cc2bd2403c8bdf599265f04c53" type="range" class="anim-slider"
            name="points" min="0" max="1" step="1" value="0"
-           oninput="animf017ece944624e8ea9b089c71ae74ef4.set_frame(parseInt(this.value));">
+           oninput="anim795734cc2bd2403c8bdf599265f04c53.set_frame(parseInt(this.value));">
     <div class="anim-buttons">
-      <button title="Decrease speed" aria-label="Decrease speed" onclick="animf017ece944624e8ea9b089c71ae74ef4.slower()">
+      <button title="Decrease speed" aria-label="Decrease speed" onclick="anim795734cc2bd2403c8bdf599265f04c53.slower()">
           <i class="fa fa-minus"></i></button>
-      <button title="First frame" aria-label="First frame" onclick="animf017ece944624e8ea9b089c71ae74ef4.first_frame()">
+      <button title="First frame" aria-label="First frame" onclick="anim795734cc2bd2403c8bdf599265f04c53.first_frame()">
         <i class="fa fa-fast-backward"></i></button>
-      <button title="Previous frame" aria-label="Previous frame" onclick="animf017ece944624e8ea9b089c71ae74ef4.previous_frame()">
+      <button title="Previous frame" aria-label="Previous frame" onclick="anim795734cc2bd2403c8bdf599265f04c53.previous_frame()">
           <i class="fa fa-step-backward"></i></button>
-      <button title="Play backwards" aria-label="Play backwards" onclick="animf017ece944624e8ea9b089c71ae74ef4.reverse_animation()">
+      <button title="Play backwards" aria-label="Play backwards" onclick="anim795734cc2bd2403c8bdf599265f04c53.reverse_animation()">
           <i class="fa fa-play fa-flip-horizontal"></i></button>
-      <button title="Pause" aria-label="Pause" onclick="animf017ece944624e8ea9b089c71ae74ef4.pause_animation()">
+      <button title="Pause" aria-label="Pause" onclick="anim795734cc2bd2403c8bdf599265f04c53.pause_animation()">
           <i class="fa fa-pause"></i></button>
-      <button title="Play" aria-label="Play" onclick="animf017ece944624e8ea9b089c71ae74ef4.play_animation()">
+      <button title="Play" aria-label="Play" onclick="anim795734cc2bd2403c8bdf599265f04c53.play_animation()">
           <i class="fa fa-play"></i></button>
-      <button title="Next frame" aria-label="Next frame" onclick="animf017ece944624e8ea9b089c71ae74ef4.next_frame()">
+      <button title="Next frame" aria-label="Next frame" onclick="anim795734cc2bd2403c8bdf599265f04c53.next_frame()">
           <i class="fa fa-step-forward"></i></button>
-      <button title="Last frame" aria-label="Last frame" onclick="animf017ece944624e8ea9b089c71ae74ef4.last_frame()">
+      <button title="Last frame" aria-label="Last frame" onclick="anim795734cc2bd2403c8bdf599265f04c53.last_frame()">
           <i class="fa fa-fast-forward"></i></button>
-      <button title="Increase speed" aria-label="Increase speed" onclick="animf017ece944624e8ea9b089c71ae74ef4.faster()">
+      <button title="Increase speed" aria-label="Increase speed" onclick="anim795734cc2bd2403c8bdf599265f04c53.faster()">
           <i class="fa fa-plus"></i></button>
     </div>
-    <form title="Repetition mode" aria-label="Repetition mode" action="#n" name="_anim_loop_selectf017ece944624e8ea9b089c71ae74ef4"
+    <form title="Repetition mode" aria-label="Repetition mode" action="#n" name="_anim_loop_select795734cc2bd2403c8bdf599265f04c53"
           class="anim-state">
-      <input type="radio" name="state" value="once" id="_anim_radio1_f017ece944624e8ea9b089c71ae74ef4"
+      <input type="radio" name="state" value="once" id="_anim_radio1_795734cc2bd2403c8bdf599265f04c53"
              >
-      <label for="_anim_radio1_f017ece944624e8ea9b089c71ae74ef4">Once</label>
-      <input type="radio" name="state" value="loop" id="_anim_radio2_f017ece944624e8ea9b089c71ae74ef4"
+      <label for="_anim_radio1_795734cc2bd2403c8bdf599265f04c53">Once</label>
+      <input type="radio" name="state" value="loop" id="_anim_radio2_795734cc2bd2403c8bdf599265f04c53"
              checked>
-      <label for="_anim_radio2_f017ece944624e8ea9b089c71ae74ef4">Loop</label>
-      <input type="radio" name="state" value="reflect" id="_anim_radio3_f017ece944624e8ea9b089c71ae74ef4"
+      <label for="_anim_radio2_795734cc2bd2403c8bdf599265f04c53">Loop</label>
+      <input type="radio" name="state" value="reflect" id="_anim_radio3_795734cc2bd2403c8bdf599265f04c53"
              >
-      <label for="_anim_radio3_f017ece944624e8ea9b089c71ae74ef4">Reflect</label>
+      <label for="_anim_radio3_795734cc2bd2403c8bdf599265f04c53">Reflect</label>
     </form>
   </div>
 </div>
@@ -978,13 +962,13 @@ input[type=range].anim-slider {
   /* Instantiate the Animation class. */
   /* The IDs given should match those used in the template above. */
   (function() {
-    var img_id = "_anim_imgf017ece944624e8ea9b089c71ae74ef4";
-    var slider_id = "_anim_sliderf017ece944624e8ea9b089c71ae74ef4";
-    var loop_select_id = "_anim_loop_selectf017ece944624e8ea9b089c71ae74ef4";
+    var img_id = "_anim_img795734cc2bd2403c8bdf599265f04c53";
+    var slider_id = "_anim_slider795734cc2bd2403c8bdf599265f04c53";
+    var loop_select_id = "_anim_loop_select795734cc2bd2403c8bdf599265f04c53";
     var frames = new Array(39);
     
   frames[0] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XVYlNnbwPEvnQqIYqEYqCjYq9hiYAd2K3a3rr2urrG61q65\
 rmKi2GLX2q6FHauIHSgYYMBQM+8fvMzPWRqBQbg/18W1M+c553luZvVx5p5z7qOjUqlUCCGEEEII\
 IYQQQgiRQelqOwAhhBBCCCGEEEIIIRIiCSwhhBBCCCGEEEIIkaFJAksIIYQQQgghhBBCZGiSwBJC\
@@ -2362,7 +2346,7 @@ iKhOYwOLiIiIiIiIiIjqNDawiIiIiIiIiIioTmMDi4iIiIiIiIiI6jQ2sIiIiIiIiIiIqE77P3an\
 boHzZPS2AAAAAElFTkSuQmCC\
 "
   frames[1] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XVc1PcfwPHX0SUtFoiBgsrMKYqF3d01c5u1UOfC2KY/dc5t\
 6uaM6aw5Y3Z3x+yOKaJiIqB0HHF3vz9ObjJagSPez8eDx+6+cd83TI67970/77dCo9FoEEIIIYQQ\
 QgghhBAijzLQdwBCCCGEEEIIIYQQQqRHElhCCCGEEEIIIYQQIk+TBJYQQgghhBBCCCGEyNMkgSWE\
@@ -4190,7 +4174,7 @@ KIFFCCGEEEIIIYQQQso1SmARQgghhBBCCCGEkHKNEliEEEIIIYQQQgghpFyjBBYhhBBCCCGEEEII\
 KdcogUUIIYQQQgghhBBCyrX/A9mM69rexxevAAAAAElFTkSuQmCC\
 "
   frames[2] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XVY1fcXwPH3pUFaBREUAxUVO1As7Ons7l4YC3WunL/ppgvn\
 dJuxzc2aM2Z3dwfYiaiIIgpKxyXuvb8/rtzJSBG4xHk9D8/utw8ML/d7vp/POQqNRqNBCCGEEEII\
 IYQQQogCykDfAQghhBBCCCGEEEIIkRlJYAkhhBBCCCGEEEKIAk0SWEIIIYQQQgghhBCiQJMElhBC\
@@ -6065,7 +6049,7 @@ AAAAAAAkNT4hBAAAAAAAQFJjwAIAAAAAAEBSY8ACAAAAAABAUmPAAgAAAAAAQFJjwAIAAAAAAEBS\
 Y8ACAAAAAABAUmPAAgAAAAAAQFJjwAIAAAAAAEBS+wfstBbd4mezNAAAAABJRU5ErkJggg==\
 "
   frames[3] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XVclfcXwPHPpVNKURDERFTsQLGwc3Z3LYyFOlfqem5zm24/\
 Y5ubWDNmd3d3t6hgoaB0XOLe+/vjylVGK3AvcN6vF6/59IHpw33Oc77nq9BoNBqEEEIIIYQQQggh\
 hDBQRvoOQAghhBBCCCGEEEKIzEgCSwghhBBCCCGEEEIYNElgCSGEEEIIIYQQQgiDJgksIYQQQggh\
@@ -7971,7 +7955,7 @@ EhJi0B0AoC0RYAEAAAAAACCucQshAAAAAAAA4hoBFgAAAAAAAOIaARYAAAAAAADiGgEWAAAAAAAA\
 RU5ErkJggg==\
 "
   frames[4] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XVclfcXwPHPpTsVQVFUULBbFAs7Z3fHyunm1LlS17rNbbr9\
 jG1u1pwxu7u7u0VFBVGQrkvce39/XLmT0Qhc4rxfL17jPnm4w4fnnud8z1eh0Wg0CCGEEEIIIYQQ\
 QghRSBnoOwAhhBBCCCGEEEIIITIjCSwhhBBCCCGEEEIIUahJAksIIYQQQgghhBBCFGqSwBJCCCGE\
@@ -9907,7 +9891,7 @@ oMYCFhERERERERERBTUWsIiIiIiIiIiIKKixgEVEREREREREREHt/9hVNRJZ4J5fAAAAAElFTkSu\
 QmCC\
 "
   frames[5] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XVclfcXwPHPpTuVEsVCUbEDxcLO2R0zF9Y2da6cq9/mNrep\
 m7HNzZqzu7tbUTFngGIACtJ1qXt/f1y5k9EKXMDzfr14yX3ygHB5nvOc7/kq1Gq1GiGEEEIIIYQQ\
 Qgghiik9XQcghBBCCCGEEEIIIUROJIElhBBCCCGEEEIIIYo1SWAJIYQQQgghhBBCiGJNElhCCCGE\
@@ -11862,7 +11846,7 @@ IiIiIiLq1tjAIiIiIiIiIiKibo0NLCIiIiIiIiIi6tbYwCIiIiIiIiIiom6NDSwiIiIiIiIiIurW\
 2MAiIiIiIiIiIqJu7f8B3zW7PJNOu8AAAAAASUVORK5CYII=\
 "
   frames[6] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XVc1ff3wPHXpTsVKcUGFTtQLOzurs1aWHPqXDm/i990mwvd\
 zLlZ25zt7O4O7EZUDEJQOi5x7/39ceU6RqrABTzPx4PHuJ883MmH+zmf8z5vhUaj0SCEEEIIIYQQ\
 QgghRBFloO8AhBBCCCGEEEIIIYTIiSSwhBBCCCGEEEIIIUSRJgksIYQQQgghhBBCCFGkSQJLCCGE\
@@ -13830,7 +13814,7 @@ EZFX4wCLiIiIiIiIiIi8GgdYRERERERERETk1TjAIiIiIiIiIiIir/b/9U4zcD1sK40AAAAASUVO\
 RK5CYII=\
 "
   frames[7] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XVc1PcfwPHX0SCNUqKoiKJiB4qF3d1dK2tOnSvn6jfd5nrO\
 mJu52d3dOgs7hoiKiiCgdBx19/vj5CYjReAA38/Hg8e4b75Bd9697/15vxVqtVqNEEIIIYQQQggh\
 hBDFlJ6uAxBCCCGEEEIIIYQQIieSwBJCCCGEEEIIIYQQxZoksIQQQgghhBBCCCFEsSYJLCGEEEII\
@@ -15805,7 +15789,7 @@ do0DLCIiIiIiIiIiatc4wCIiIiIiIiIionaNAywiIiIiIiIiImrXOMAiIiIiIiIiIqJ2jQMsIiIi\
 IiIiIiJq1zjAIiIiIiIiIiKido0DLCIiIiIiIiIiatf+D2BfwsvtwOkoAAAAAElFTkSuQmCC\
 "
   frames[8] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3Xdc1fX3wPHXZYPIFgFRVIaouAeKC/femjtnw5WlWZnZ+qaZ\
 ldrP1LLcuffeeyvukSIoDkBBGbIu697fHzduElMFLuM8Hw8eeT/jfg6kl/s597zPUajVajVCCCGE\
 EEIIIYQQQhRSeroOQAghhBBCCCGEEEKI7EgCSwghhBBCCCGEEEIUapLAEkIIIYQQQgghhBCFmiSw\
@@ -17786,7 +17770,7 @@ ARYREREREREREbVoHGAREREREREREVGLxgEWERERERERERG1aBxgERERERERERFRi8YBFhERERER\
 ERERtWgcYBERERERERERUYvGARYREREREREREbVo/w+kXDOdtayFsQAAAABJRU5ErkJggg==\
 "
   frames[9] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XdYk2cXwOFf2FOWIiBuUVTcA8SFe+9R9+xyV61d1tYu29pW\
 7WfV1rqte++998atiIoDUBBkE0aS749IKmWqQADPfV1ckneeBAx5z3ue8yg0Go0GIYQQQgghhBBC\
 CCHyKQN9ByCEEEIIIYQQQgghRGYkgSWEEEIIIYQQQggh8jVJYAkhhBBCCCGEEEKIfE0SWEIIIYQQ\
@@ -19771,7 +19755,7 @@ k8YGFhERERERERERNWlsYBERERERERERUZPGBhYRERERERERETVpbGAREREREREREVGT9v8B8n2b\
 HX4dZbQAAAAASUVORK5CYII=\
 "
   frames[10] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XVclfcXwPHPpUtaBERRUSzsQFEndnfMbrdZ26xtzrn6Tbe5\
 Td2szc2e3d3dja2IioEoKB2Xuvf3x5WrjFSBS5z368Vr3CcPd3J5nvN8v+co1Gq1GiGEEEIIIYQQ\
 Qggh8ig9XQcghBBCCCGEEEIIIURGJIElhBBCCCGEEEIIIfI0SWAJIYQQQgghhBBCiDxNElhCCCGE\
@@ -21756,7 +21740,7 @@ IiIiIqJ2jQMsIiIiIiIiIiJq1zjAIiIiIiIiIiKido0DLCIiIiIiIiIiatc4wCIiIiIiIiIionaN\
 AywiIiIiIiIiImrX/h8qw6KcsavlZAAAAABJRU5ErkJggg==\
 "
   frames[11] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XVY1fcXwPE33akiIIqKgcpsBVEndnd3Lqw5a6WuftNtLnSz\
 Njd7dmJ3zRYVWxERUURBCalL3fv748pVRqrAJc7reXgG37jfQ+x67/mezzk6KpVKhRBCCCGEEEII\
 IYQQBZSutgMQQgghhBBCCCGEECIrksASQgghhBBCCCGEEAWaJLCEEEIIIYQQQgghRIEmCSwhhBBC\
@@ -23740,7 +23724,7 @@ REREREREROTUOMAiIiIiIiIiIiKnxgEWERERERERERE5NQ6wiIiIiIiIiIjIqXGARURERERERERE\
 Tu3/AcUXjpXM9AChAAAAAElFTkSuQmCC\
 "
   frames[12] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3Xd8zPcfwPHXZU9ZhBCCCEHsEWLF3pvaq7qsKqpL/Tp16KBV\
 tFq79t57b4LYREKMCAnZ47Lufn+cHNdMJLlLvJ+PRx7Nfec7V/nm+33f+/P+KNRqtRohhBBCCCGE\
 EEIIIQyUkb4DEEIIIYQQQgghhBAiO5LAEkIIIYQQQgghhBAGTRJYQgghhBBCCCGEEMKgSQJLCCGE\
@@ -25726,7 +25710,7 @@ iIjIqbGBRURERERERERETo0NLCIiIiIiIiIicmpsYBERERERERERkVNjA4uIiIiIiIiIiJza/wNj\
 mBiG9yEZUgAAAABJRU5ErkJggg==\
 "
   frames[13] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XVYlecbwPEvnZKKgCgGICqzEwu7uzsXxubUuVJXv+k2F7o5\
 dXOzZ/fs7kbFVgTFABSUjkOcc35/HDnKSBU4gPfnurzGeZ83bhgez3u/93M/emq1Wo0QQgghhBBC\
 CCGEEIWUvq4DEEIIIYQQQgghhBAiO5LAEkIIIYQQQgghhBCFmiSwhBBCCCGEEEIIIUShJgksIYQQ\
@@ -27710,7 +27694,7 @@ NQ6wiIiIiIiIiIjIqXGARURERERERERETo0DLCIiIiIiIiIicmr/D3VOLtfOTaNBAAAAAElFTkSu\
 QmCC\
 "
   frames[14] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XVc1PcfwPEX3akiIIqBioIdKBZ2d3curO2nzpVzrdtc6GZt\
 bna3zu5uVOxCxQIFpeOIu/v9cXLKSBW4A9/Px4PHvG/dG4bn3fv7/rzfBmq1Wo0QQgghhBBCCCGE\
 EHrKUNcBCCGEEEIIIYQQQgiRFUlgCSGEEEIIIYQQQgi9JgksIYQQQgghhBBCCKHXJIElhBBCCCGE\
@@ -29694,7 +29678,7 @@ iIiIiIjIqbGBRURERERERERETo0NLCIiIiIiIiIicmpsYBERERERERERkVNjA4uIiIiIiIiIiJza\
 /wNtXqm2i6Ig5AAAAABJRU5ErkJggg==\
 "
   frames[15] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XdUk3cXwPEveypLERBEBRQV98aFe++9d1tHa9Xabbe2tVbt\
 a9XW1r231r23uMW9AFFUFJS9Icn7R0oqZWqBBLifczg1z8qFYkzuc3/36qlUKhVCCCGEEEIIIYQQ\
 QugofW0HIIQQQgghhBBCCCFEdiSBJYQQQgghhBBCCCF0miSwhBBCCCGEEEIIIYROkwSWEEIIIYQQ\
@@ -31678,7 +31662,7 @@ ERG5NTawiIiIiIiIiIjIrbGBRUREREREREREbo0NLCIiIiIiIiIicmv/D2qINH2Xzp8aAAAAAElF\
 TkSuQmCC\
 "
   frames[16] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XVclfcXwPEP3Y2UKAaY2I2F3d1dK2vOWqmr33Sb29TNGXOz\
 Z3d3tyK2U0RFDBSVjkve3x9Xrt6RKnAveN6vFy+5Tx4QHu5znvM9Xz2lUqlECCGEEEIIIYQQQggd\
 pa/tAIQQQgghhBBCCCGEyIoksIQQQgghhBBCCCGETpMElhBCCCGEEEIIIYTQaZLAEkIIIYQQQggh\
@@ -33656,7 +33640,7 @@ iIiIiIiIiKhV4wCLiIiIiIiIiIhaNQ6wiIiIiIiIiIioVeMAi4iIiIiIiIiIWjUOsIiIiIiIiIiI\
 qFXjAIuIiIiIiIiIiFq1/wd1N6nvoArPfgAAAABJRU5ErkJggg==\
 "
   frames[17] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XVY1fcXwPE33Y0ICBaoqMxWEAu7O2bnyticOlfq6jfd5tx0\
 c+rmZs9OZnc3dswAxQAUlG649/7+uONORqrAveB5PQ+P8o17D6CX+z3f8zlHT6VSqRBCCCGEEEII\
 IYQQQkfpazsAIYQQQgghhBBCCCHyIgksIYQQQgghhBBCCKHTJIElhBBCCCGEEEIIIXSaJLCEEEII\
@@ -35629,7 +35613,7 @@ REQdGgdYRERERERERETUoXGARUREREREREREHRoHWERERERERERE1KH9Pzg1pT6YEZZQAAAAAElF\
 TkSuQmCC\
 "
   frames[18] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XVc1PcfwPHX0SCNICiKCioqdqBY2Dm7O+Y2Y2GtnL+lbnNu\
 ulmbmz1jtrO7uzBnAGKioHQccXe/P05uMlIF7sD38/HgMfjG3RtkX+7e3/fn/VZoNBoNQgghhBBC\
 CCGEEEIYKCN9ByCEEEIIIYQQQgghRHYkgSWEEEIIIYQQQgghDJoksIQQQgghhBBCCCGEQZMElhBC\
@@ -37603,7 +37587,7 @@ iIg6NA6wiIiIiIiIiIioQ+MAi4iIiIiIiIiIOjQOsIiIiIiIiIiIqEPjAIuIiIiIiIiIiDo0DrCI\
 iIiIiIiIiKhD+38zq1EKeYu78AAAAABJRU5ErkJggg==\
 "
   frames[19] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XdYU+cXwPFv2CAyFQFRHKCouAeKWnHPuq172+ForavL2tb+\
 qm2trbbWUVt33bvuvTfuUUVQHICCIpswkvz+SEmlTBVIwPN5Hh7Jve/NPSCE3HPf9xyFRqPRIIQQ\
 QgghhBBCCCGEgTLSdwBCCCGEEEIIIYQQQmRHElhCCCGEEEIIIYQQwqBJAksIIYQQQgghhBBCGDRJ\
@@ -39572,7 +39556,7 @@ t+l0OtTU1CA0NBQKhcIF1RERkSNxgEVERERERERERB0aTyEkIiIiIiIiIqIOjQMsIiIiIiIiIiLq\
 IiIiIqIOjQMsIiIiIiIiIiLq0P4f+IEdS3072FQAAAAASUVORK5CYII=\
 "
   frames[20] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XVY1fcXwPE33a2IiGKAojI7sbC7u2tlbVPnyrm5/abbnJtu\
 5tzs7u7uRLEVQbFAQLrr3t8fd9zJSBW4Fziv5+EZ9xv3e2B6vfd8z+ccHaVSqUQIIYQQQgghhBBC\
 CC2lq+kAhBBCCCGEEEIIIYTIjiSwhBBCCCGEEEIIIYRWkwSWEEIIIYQQQgghhNBqksASQgghhBBC\
@@ -41541,7 +41525,7 @@ atc4wCIiIiIiIiIionaNAywiIiIiIiIiImrXOMAiIiIiIiIiIqJ2jQMsIiIiIiIiIiJq1zjAIiIi\
 IiIiIiKido0DLCIiIiIiIiIiatf+D7tg4iNvh+yXAAAAAElFTkSuQmCC\
 "
   frames[21] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XdYU+cXwPEve8pUEMUJKCrugeLCvffes8NVq9Yua1ttta0d\
 2p+jra277r333op7IyoOREDZI4wkvz9SUilTBRLwfJ6Hp+Te994cQg25577vOQZqtVqNEEIIIYQQ\
 QgghhBB6ylDXAQghhBBCCCGEEEIIkRVJYAkhhBBCCCGEEEIIvSYJLCGEEEIIIYQQQgih1ySBJYQQ\
@@ -43507,7 +43491,7 @@ G1hEREREREREROTT2MAiIiIiIiIiIiKfxgYWERERERERERH5NDawiIiIiIiIiIjIp/0/2474OItC\
 r9IAAAAASUVORK5CYII=\
 "
   frames[22] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XdYFFcXwOEfHQSkKQqiWEBQ7A3Ehr333muKLUaNacZ0TTSJ\
 ms+WmNhr7Nh776JiR0RFRVFQei+73x8rGwlVBXbB8z4Pj+zMnZ3DqsPumXPP1VEqlUqEEEIIIYQQ\
 QgghhNBSupoOQAghhBBCCCGEEEKI7EgCSwghhBBCCCGEEEJoNUlgCSGEEEIIIYQQQgitJgksIYQQ\
@@ -45467,7 +45451,7 @@ REREREQ+jQ0sIiIiIiIiIiLyaWxgERERERERERGRT2MDi4iIiIiIiIiIfBobWERERERERERE5NPY\
 wCIiIiIiIiIiIp/2/yCopE7vUrzZAAAAAElFTkSuQmCC\
 "
   frames[23] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XdYU+cXwPFv2CAbRVAUFVBU3APFhXvWvfds66pVa5e1W9va\
 oa111NZd99577417geICBWWPsJLfH5H8pEwVSMDzeR6eknvfm3tI8ZKce97zKtRqtRohhBBCCCGE\
 EEIIIfSUga4DEEIIIYQQQgghhBAiK5LAEkIIIYQQQgghhBB6TRJYQgghhBBCCCGEEEKvSQJLCCGE\
@@ -47426,7 +47410,7 @@ iIiIiIh8GhtYRERERERERETk09jAIiIiIiIiIiIin8YGFhERERERERER+bT/A6BwZyAT4O6pAAAA\
 AElFTkSuQmCC\
 "
   frames[24] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XdYFFcXwOEfvVcVBVFsIPYuig1775rYaxJji7GlGRPjF01i\
 mok1Jvbexd57FxV7A0UFUVB6Wdru98fKRkJVgV3wvM/DIztzZ+dQXGbPnHuunkqlUiGEEEIIIYQQ\
 QgghhI7S13YAQgghhBBCCCGEEEJkRRJYQgghhBBCCCGEEEKnSQJLCCGEEEIIIYQQQug0SWAJIYQQ\
@@ -49386,7 +49370,7 @@ IiIiIiIiIiJq1zjAIiIiIiIiIiKido0DLCIiIiIiIiIiatc4wCIiIiIiIiIionaNAywiIiIiIiIi\
 ImrX/g+HyTOKVpAfNwAAAABJRU5ErkJggg==\
 "
   frames[25] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XdYFFcXwOHf0nsRRUCsWLB3UWzYe9fYe4yxJH5qTDMmpmgS\
 UzQxlhi7sVfsvXdBUeyCYkEUlF6Wtvv9sWEjoarAUs77PDxxZ+7MHNAMu2fOPVehVqvVCCGEEEII\
 IYQQQgiRT+npOgAhhBBCCCGEEEIIITIjCSwhhBBCCCGEEEIIka9JAksIIYQQQgghhBBC5GuSwBJC\
@@ -51346,7 +51330,7 @@ REREPo0DLCIiIiIiIiIi8mkcYBERERERERERkU/jAIuIiIiIiIiIiHwaB1hEREREREREROTTOMAi\
 IiIiIiIiIiKf9v+Y5DDVyhClXAAAAABJRU5ErkJggg==\
 "
   frames[26] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XdYFFcXwOHf0kGkKgqCqIhi76LYsPdeYq9pthg1phm/RBNN\
 YpqJscTEHnsl9t47KvYGiqKgoPQOu/v9sbKRUFVgFzzv8/jEnbmzcyA47Jy59xyFWq1WI4QQQggh\
 hBBCCCGEnjLQdQBCCCGEEEIIIYQQQmRHElhCCCGEEEIIIYQQQq9JAksIIYQQQgghhBBC6DVJYAkh\
@@ -53303,7 +53287,7 @@ ERERERERETVqbGAREREREREREVGjxgYWERERERERERE1amxgERERERERERFRo8YGFhERERERERER\
 NWr/B6Efi3ND5F10AAAAAElFTkSuQmCC\
 "
   frames[27] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XdYFFcXwOEfvYhURUCwgqJiLyhqxF5j19i7Jrb4qTHN9EST\
 mKKJscTE3rvG3nsFFXsDRRFQUIq0pe1+f6xsJFQV2AXO+zw8sjN3Zg4Iy+6Zc8/VU6lUKoQQQggh\
 hBBCCCGE0FH62g5ACCGEEEIIIYQQQojsSAJLCCGEEEIIIYQQQug0SWAJIYQQQgghhBBCCJ0mCSwh\
@@ -55258,7 +55242,7 @@ A4uIiIiIiIiIiBo1NrCIiIiIiIiIiKhRYwOLiIiIiIiIiIgaNTawiIiIiIiIiIioUWMDi4iIiIiI\
 iIiIGjU2sIiIiIiIiIiIqFH7P810KzoPuVNgAAAAAElFTkSuQmCC\
 "
   frames[28] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XdYU+cXwPFv2HupoAjiwL0nigv3rFvr3h2ODrV2WX+tbbWt\
 ta2tddTWvffeew9AcSui4kAUFNmEkeT3RySVMlUgAc/neXgk97733gNCSM4973kVGo1GgxBCCCGE\
 EEIIIYQQBspI3wEIIYQQQgghhBBCCJEVSWAJIYQQQgghhBBCCIMmCSwhhBBCCCGEEEIIYdAkgSWE\
@@ -57213,7 +57197,7 @@ IiIiIiIiIiJq1NjAIiIiIiIiIiKiRo0NLCIiIiIiIiIiatTYwCIiIiIiIiIiokaNDSwiIiIiIiIi\
 ImrU2MAiIiIiIiIiIqJG7f/6wpSNGoFmRAAAAABJRU5ErkJggg==\
 "
   frames[29] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XdYFFcXwOHf0ntTQRDFAoqKvaCoEXvvJfaeYouJJc2YrklM\
 0XzGGnvvSuy9d0GssYAidlC6sLTd748NGwlVBXbB8z4PT9yZOzMHosvOmXvPUajVajVCCCGEEEII\
 IYQQQugpA10HIIQQQgghhBBCCCFEdiSBJYQQQgghhBBCCCH0miSwhBBCCCGEEEIIIYRekwSWEEII\
@@ -59165,7 +59149,7 @@ RERERERE1KixgUVERERERERERI0aG1hERERERERERNSosYFFRERERERERESN2v8BQ43j63WBg58A\
 AAAASUVORK5CYII=\
 "
   frames[30] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XdYFNfXwPHv0kGkCgiCiGLHXkBs2GOJvfcSk1gSXzWmGVNM\
 NImJJT+jJib22HvsvXdUrLGAoqgoSO9ld98/VjYSqgos5XyehyfuzJ2ZA8Zl58y55yrUarUaIYQQ\
 QgghhBBCCCEKKT1dByCEEEIIIYQQQgghRHYkgSWEEEIIIYQQQgghCjVJYAkhhBBCCCGEEEKIQk0S\
@@ -61115,7 +61099,7 @@ VK+xgUVERERERERERPUaG1hERERERERERFSvsYFFRERERERERET12v8BtQeT3vojwEMAAAAASUVO\
 RK5CYII=\
 "
   frames[31] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XdYFFcXwOHfLh2RpgIiiAoqKvYCYsNeY9fYe4olMWpMMyam\
 aKJp5jMaY2LvXWLvvYNijQURRUVBKYKwtN3vj5WNhKoCSznv8/DEnbkzcyC67Jw591yFRqPRIIQQ\
 QgghhBBCCCFEAaXUdwBCCCGEEEIIIYQQQmRFElhCCCGEEEIIIYQQokCTBJYQQgghhBBCCCGEKNAk\
@@ -63068,7 +63052,7 @@ Efk0NrCIiIiIiIiIiMinsYFFREREREREREQ+jQ0sIiIiIiIiIiLyaWxgERERERERERGRT/t/Z8MP\
 6p/GA4QAAAAASUVORK5CYII=\
 "
   frames[32] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XdYFFcXwOHf0ntVEAQ7ioq9oKgRe4299xKT2OKnxjRjEpNo\
 ElM0sSUm9t419t47InZFVKwoKL3D7n5/rGxCqCqwC573eXjiztyZOaAZds+ce65CrVarEUIIIYQQ\
 QgghhBBCTxnoOgAhhBBCCCGEEEIIIbIjCSwhhBBCCCGEEEIIodckgSWEEEIIIYQQQggh9JoksIQQ\
@@ -65020,7 +65004,7 @@ RETUqLGBRUREREREREREjRobWERERERERERE1KixgUVERERERERERI0aG1hERERERERERNSosYFF\
 RERERERERESN2v8BkaP7csaB0xUAAAAASUVORK5CYII=\
 "
   frames[33] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XVc1PcfwPHX0aWUUmKLPVtR1Imds7tzmzWnzpVz9Zu6uU3d\
 rM3Zzu7unA0qdoGiggHSddTd74+Tm4xUgTvg/Xw8eIz7xn3fMD3v3t/35/1WqNVqNUIIIYQQQggh\
 hBBC6CkDXQcghBBCCCGEEEIIIURmJIElhBBCCCGEEEIIIfSaJLCEEEIIIYQQQgghhF6TBJYQQggh\
@@ -66968,7 +66952,7 @@ iIiIiIiIiIg6NTawiIiIiIiIiIioU2MDi4iIiIiIiIiIOjU2sIiIiIiIiIiIqFNjA4uIiIiIiIiI\
 iDq1/wOj0N0KiTTAXQAAAABJRU5ErkJggg==\
 "
   frames[34] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XdYFFcXwOHf0kGQpiiKIoKKSuwKokbsNfbeW0wsibGlmf5F\
 k5hETYyamNh7771XLIhYowiKoqKg9F52vz82bCRUFdgFzvs8PMnO3Nk5oA47Z849V6FSqVQIIYQQ\
 QgghhBBCCKGj9LQdgBBCCCGEEEIIIYQQOZEElhBCCCGEEEIIIYTQaZLAEkIIIYQQQgghhBA6TRJY\
@@ -68915,7 +68899,7 @@ G1hERERERERERNSpsYFFRERERERERESdGhtYRERERERERETUqbGBRUREREREREREndr/A1Y+tmdR\
 ONnyAAAAAElFTkSuQmCC\
 "
   frames[35] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XdYU+cXwPEvGxRliAgKooKKe4uiVhxoHXVb97a2rlpXl7Xr\
 V221Q1vrqHXvvffeuECcVQRFHCgosgkjye+PSCplqkACns/z8JTc+97cQyqX5Nz3PcdArVarEUII\
 IYQQQgghhBBCTxnqOgAhhBBCCCGEEEIIIbIiCSwhhBBCCCGEEEIIodckgSWEEEIIIYQQQggh9Jok\
@@ -70862,7 +70846,7 @@ IqIujQ0sIiIiIiIiIiLq0tjAIiIiIiIiIiKiLo0NLCIiIiIiIiIi6tL+D0LQzQLdzClgAAAAAElF\
 TkSuQmCC\
 "
   frames[36] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XdYFFcXwOHf0lGUKiKiqIC9NxQb9hq7sXdNYotRY5ox7Ysm\
 Mc3EGmPvXbH33kXEGkVAbKiggPS2u98fKxsJVQV2gfM+D0/cmTszB6LD7pl7z1Go1Wo1QgghhBBC\
 CCGEEELoKQNdByCEEEIIIYQQQgghRGYkgSWEEEIIIYQQQggh9JoksIQQQgghhBBCCCGEXpMElhBC\
@@ -72809,7 +72793,7 @@ iIiIiIiIiJo0NrCIiIiIiIiIiKhJYwOLiIiIiIiIiIiaNDawiIiIiIiIiIioSWMDi4iIiIiIiIiI\
 mjQ2sIiIiIiIiIiIqEn7PwXBg+VIXPiGAAAAAElFTkSuQmCC\
 "
   frames[37] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XdYFFcXwOHf0kGkKoiiqIC9NxQb9hq7ib0nsSVGjWnGdE1i\
 mvmMJfbee+9dsYBiRwVFRVEQpPfd/f7YsJFQVWAXPO/z8MSduTNzILrsnDn3XIVarVYjhBBCCCGE\
 EEIIIYSeMtB1AEIIIYQQQgghhBBCZEcSWEIIIYQQQgghhBBCr0kCSwghhBBCCCGEEELoNUlgCSGE\
@@ -74756,7 +74740,7 @@ i4iIiIiIiIiIWjU2sIiIiIiIiIiIqFVjA4uIiIiIiIiIiFo1NrCIiIiIiIiIiKhV+3888zjuPaRA\
 VwAAAABJRU5ErkJggg==\
 "
   frames[38] = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAHgCAYAAAC1l5SfAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90\
-bGliIHZlcnNpb24zLjExLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvctoD+AAAAAlwSFlzAAAS\
+bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAS\
 dAAAEnQB3mYfeAABAABJREFUeJzs3XdYFFcXwOHf0kGUpiAIgoKKvQuiRuw1dmPvmsSSGFuaMe2L\
 JjHNxBoTe+8ae+9iAcUaRVDEgoIgnaXtfn9s2EioKrCA530enrgzd3YOGxh2z5x7rkKtVqsRQggh\
 hBBCCCGEEKKI0tN1AEIIIYQQQgghhBBC5EQSWEIIIYQQQgghhBCiSJMElhBCCCGEEEIIIYQo0iSB\
@@ -76706,7 +76690,7 @@ IiIiIiIiIiKq19jAIiIiIiIiIiKieo0NLCIiIiIiIiIiqtf+H0Vvw7GRpxtwAAAAAElFTkSuQmCC\
     /* set a timeout to make sure all the above elements are created before
        the object is initialized. */
     setTimeout(function() {
-        animf017ece944624e8ea9b089c71ae74ef4 = new Animation(frames, img_id, slider_id, 100.0,
+        anim795734cc2bd2403c8bdf599265f04c53 = new Animation(frames, img_id, slider_id, 100.0,
                                  loop_select_id);
     }, 0);
   })()
@@ -76723,7 +76707,7 @@ This is a 1D problem with non-periodic boundary conditions, therefore the elasti
 Note that we use a rather soft material with <span class="math notranslate nohighlight">\(E = 5\)</span> GPa to obtain significant deformation without requiring pressures in the GPa range.</p>
 <div class="cell docutils container">
 <div class="cell_input docutils container">
-<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">sim</span> <span class="o">=</span> <span class="s2">&quot;&quot;&quot;</span>
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">sim</span> <span class="o">=</span> <span class="s2">"""</span>
 <span class="s2">options:</span>
 <span class="s2">    output: data/pslider1d_elastic</span>
 <span class="s2">    write_freq: 1000</span>
@@ -76733,10 +76717,10 @@ Note that we use a rather soft material with <span class="math notranslate nohig
 <span class="s2">    Ly: 1.</span>
 <span class="s2">    Nx: 100</span>
 <span class="s2">    Ny: 1</span>
-<span class="s2">    xE: [&#39;D&#39;, &#39;N&#39;, &#39;N&#39;]</span>
-<span class="s2">    xW: [&#39;D&#39;, &#39;N&#39;, &#39;N&#39;]</span>
-<span class="s2">    yS: [&#39;P&#39;, &#39;P&#39;, &#39;P&#39;]</span>
-<span class="s2">    yN: [&#39;P&#39;, &#39;P&#39;, &#39;P&#39;]</span>
+<span class="s2">    xE: ['D', 'N', 'N']</span>
+<span class="s2">    xW: ['D', 'N', 'N']</span>
+<span class="s2">    yS: ['P', 'P', 'P']</span>
+<span class="s2">    yN: ['P', 'P', 'P']</span>
 <span class="s2">    xE_D: 850. # 101325</span>
 <span class="s2">    xW_D: 850. # 101325</span>
 <span class="s2">geometry:</span>
@@ -76767,7 +76751,7 @@ Note that we use a rather soft material with <span class="math notranslate nohig
 <span class="s2">        shearv: 3.9e-5</span>
 <span class="s2">        rhol: 850.</span>
 <span class="s2">        rhov: 0.019</span>
-<span class="s2">&quot;&quot;&quot;</span>
+<span class="s2">"""</span>
 </pre></div>
 </div>
 </div>
@@ -76853,10 +76837,10 @@ Note that we use a rather soft material with <span class="math notranslate nohig
 *                  PROBLEM SETUP COMPLETED                  *
 *************************************************************
                                                                   
-  Writing output into: data/2026-07-20_152907_pslider1d_elastic
+  Writing output into: data/2026-12-10_153136_pslider1d_elastic
 </pre></div>
 </div>
-<div class="output stderr highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>/usr/local/lib/python3.12/dist-packages/GaPFlow/topography.py:369: UserWarning: You specified a semi-periodic 1D problem.
+<div class="output stderr highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>/usr/local/lib/python3.14/dist-packages/GaPFlow/topography.py:369: UserWarning: You specified a semi-periodic 1D problem.
 For the calculation of elastic deformation, we assume a line contact with non-periodic boundary conditions in both directions.
 For the calculation of the effective force F=p*A per cell, we assume a unit length of Ly = 1.
   warnings.warn(
@@ -76873,7 +76857,7 @@ For the calculation of the effective force F=p*A per cell, we assume a unit leng
 </div>
 </div>
 <div class="cell_output docutils container">
-<img alt="../_images/706458e062a5b7df4eb402660ac8a0961a3e10069c29371076de7c1d4ce05cc7.png" src="../_images/706458e062a5b7df4eb402660ac8a0961a3e10069c29371076de7c1d4ce05cc7.png" />
+<img alt="../_images/b5883439a5d71e712216707684bed0c9df0b1c12db0d15b5cec1b725dd5da779.png" src="../_images/b5883439a5d71e712216707684bed0c9df0b1c12db0d15b5cec1b725dd5da779.png" />
 </div>
 </div>
 <p>Think about how there will be pressure building up on the left side of the slider and how the resulting deformation will change the shape.</p>
@@ -76921,12 +76905,12 @@ Step   Timestep   Time       CFL        Residual
 28000  1.9261e-07 5.3906e-03 4.5000e-01 1.6563e-07
 28109  1.9261e-07 5.4116e-03 4.5000e-01 2.4696e-09
 =================================
-Total walltime   : 0:01:57
-(240.22 steps/s)
+Total walltime   : 0:01:17
+(360.94 steps/s)
 =================================
 </pre></div>
 </div>
-<img alt="../_images/80ef5896904ef3783a0772339bac858f0695ff29375d589ca1f94a547e1b52af.png" src="../_images/80ef5896904ef3783a0772339bac858f0695ff29375d589ca1f94a547e1b52af.png" />
+<img alt="../_images/8b0bb0dbf6e405628fc27ad7b3ecc1d4f3a53dc841b410a195ddb1d56f599f54.png" src="../_images/8b0bb0dbf6e405628fc27ad7b3ecc1d4f3a53dc841b410a195ddb1d56f599f54.png" />
 </div>
 </div>
 <p>Note here, as discussed in <code class="docutils literal notranslate"><span class="pre">Implementation</span> <span class="pre">Notes</span></code>, that at the left boundary, the deformed shape is fixed to the initial shape (meaning the effective deformation is set to zero here). With no fixing, the deformation would be positive for the whole domain and the whole slider would be pressed upwards.</p>
