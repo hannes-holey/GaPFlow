@@ -276,3 +276,35 @@ def patch_registry_for_gp(pressure: bool = True,
         if active:
             for name, args in block.items():
                 QUAD_FIELD_REGISTRY[name]['args'] = args
+
+def patch_registry_for_custom_models(custom_models) -> None:
+    if "wall_stress" in custom_models.keys():
+        _ARGS_WALLSTRESS = ['rho', 'theta', 'jx', 'jy', 'h', 'dh_dx', 'dh_dx', 'U_bot' , 'U_top', 'V_bot', 'V_top']
+
+        QUAD_FIELD_REGISTRY.update({
+        # fluid wall stress xz
+        'tau_xz': {'type': 'computed', 'source': 'custom_models["wall_stress"].tau_xz', 'args': _ARGS_WALLSTRESS},
+        'dtau_xz_drho': {'type': 'computed', 'source': 'custom_models["wall_stress"].dtau_xz_drho', 'args': _ARGS_WALLSTRESS},
+        'dtau_xz_djx': {'type': 'computed', 'source': 'custom_models["wall_stress"].dtau_xz_djx', 'args': _ARGS_WALLSTRESS},
+        'dtau_xz_dtheta': {'type': 'computed', 'source': 'custom_models["wall_stress"].dtau_xz_dtheta', 'args': _ARGS_WALLSTRESS},
+        'dtau_xz_dh': {'type': 'computed', 'source': 'custom_models["wall_stress"].dtau_xz_dh', 'args': _ARGS_WALLSTRESS},
+        'tau_xz_bot': {'type': 'computed', 'source': 'custom_models["wall_stress"].tau_xz_bot', 'args': _ARGS_WALLSTRESS},
+        'dtau_xz_bot_drho': {'type': 'computed', 'source': 'custom_models["wall_stress"].dtau_xz_bot_drho', 'args': _ARGS_WALLSTRESS},
+        'dtau_xz_bot_djx': {'type': 'computed', 'source': 'custom_models["wall_stress"].dtau_xz_bot_djx', 'args': _ARGS_WALLSTRESS},
+        'dtau_xz_bot_dtheta': {'type': 'computed', 'source': 'custom_models["wall_stress"].dtau_xz_bot_dtheta', 'args': _ARGS_WALLSTRESS},
+        'dtau_xz_bot_dh': {'type': 'computed', 'source': 'custom_models["wall_stress"].dtau_xz_bot_dh', 'args': _ARGS_WALLSTRESS},
+
+        # fluid wall stress yz
+        'tau_yz': {'type': 'computed', 'source': 'custom_models["wall_stress"].tau_yz', 'args': _ARGS_WALLSTRESS},
+        'dtau_yz_drho': {'type': 'computed', 'source': 'custom_models["wall_stress"].dtau_yz_drho', 'args': _ARGS_WALLSTRESS},
+        'dtau_yz_djy': {'type': 'computed', 'source': 'custom_models["wall_stress"].dtau_yz_djy', 'args': _ARGS_WALLSTRESS},
+        'dtau_yz_dtheta': {'type': 'computed', 'source': 'custom_models["wall_stress"].dtau_yz_dtheta', 'args': _ARGS_WALLSTRESS},
+        'dtau_yz_dh': {'type': 'computed', 'source': 'custom_models["wall_stress"].dtau_yz_dh', 'args': _ARGS_WALLSTRESS},
+        'tau_yz_bot': {'type': 'computed', 'source': 'custom_models["wall_stress"].tau_yz_bot', 'args': _ARGS_WALLSTRESS},
+        'dtau_yz_bot_drho': {'type': 'computed', 'source': 'custom_models["wall_stress"].dtau_yz_bot_drho', 'args': _ARGS_WALLSTRESS},
+        'dtau_yz_bot_djy': {'type': 'computed', 'source': 'custom_models["wall_stress"].dtau_yz_bot_djy', 'args': _ARGS_WALLSTRESS},
+        'dtau_yz_bot_dtheta': {'type': 'computed', 'source': 'custom_models["wall_stress"].dtau_yz_bot_dtheta', 'args': _ARGS_WALLSTRESS},
+        'dtau_yz_bot_dh': {'type': 'computed', 'source': 'custom_models["wall_stress"].dtau_yz_bot_dh', 'args': _ARGS_WALLSTRESS},
+
+        # Optional Computed properties at the bottom : fluid velocities , slip velocities
+        })
