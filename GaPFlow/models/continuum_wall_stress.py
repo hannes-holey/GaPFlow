@@ -184,8 +184,8 @@ class SlipGap(Gap):
 
     def __init__(self, fluidgap: Gap, slip_law_bot: Slip, slip_law_top: Slip, ):
         self.fluidgap = fluidgap
-        self.slip_law_top = slip_law_bot
-        self.slip_law_bot = slip_law_top
+        self.slip_law_top = slip_law_top
+        self.slip_law_bot = slip_law_bot
 
 
         @jit
