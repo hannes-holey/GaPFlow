@@ -83,7 +83,9 @@ Plot the time evolution of scalar quantities from ``history.csv``.
    * - ``-g``, ``--gp``
      - flag
      - off
-     - Include Gaussian Process history data (``gp_zz.csv`` and ``gp_xz.csv``).
+     - Include Gaussian Process history data, one column per GP model found: wall stresses
+       (``gp_zz.csv``, ``gp_xz.csv``, ``gp_yz.csv``) and lateral normal stresses (``gp_lat.csv``
+       for the mean of xx and yy, or ``gp_xx.csv`` and ``gp_yy.csv``).
 
 gpf_plot_frame
 ^^^^^^^^^^^^^^

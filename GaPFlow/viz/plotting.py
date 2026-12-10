@@ -92,28 +92,36 @@ def plot_history(file_list,
     file_list : list
         List of CSV files
     gp_files : dict
-        Dicitonary with list of CSV files for each GP model (zz, xz, yz)
+        Dictionary with list of CSV files for each GP model, keyed by its output
+        (zz, xz, yz and the lateral stresses lat, xx, yy). Models without files are skipped.
+        The variances of the normal stress models (zz, lat, xx, yy) share one y-axis,
+        those of the shear stress models (xz, yz) another.
     show : bool, optional
         Flag for plt.show() (the default is True)
     """
 
-    ncol = 1
+    gp_files = {key: flist for key, flist in gp_files.items() if len(flist) > 0}
+    ncol = 1 + len(gp_files)
 
-    for v in gp_files.values():
-        if len(v) > 0:
-            ncol += 1
-
-    fig, ax = plt.subplots(3, ncol, figsize=(ncol * 4, 9), sharex='col')
+    fig, ax = plt.subplots(3, ncol, figsize=(ncol * 4, 9), sharex='col', squeeze=False)
 
     for file in file_list:
-        _plot_history(ax[:, 0] if ncol > 1 else ax, file)
+        _plot_history(ax[:, 0], file)
 
-    col = 1
-    for key, flist in gp_files.items():
+    # Normal stresses (wall and lateral) and shear stresses share the scale of their variances
+    groups = {'zz': 'normal', 'lat': 'normal', 'xx': 'normal', 'yy': 'normal', 'xz': 'shear', 'yz': 'shear'}
+    first_in_group = {}
+
+    for col, (key, flist) in enumerate(gp_files.items(), start=1):
+        ax[0, col].set_title(key)
         for i, f in enumerate(flist):
-            ax[0, col].set_title(key)
             _plot_gp_history(ax[:, col], f, i)
-        col += 1
+
+        group = groups.get(key, key)
+        if group in first_in_group:
+            ax[1, col].sharey(first_in_group[group])
+        else:
+            first_in_group[group] = ax[1, col]
 
     if show:
         plt.show()

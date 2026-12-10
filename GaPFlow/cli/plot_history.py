@@ -42,22 +42,14 @@ def main():
 
     files = get_pipeline(name='history.csv')
 
-    files_gp_press = []
-    files_gp_shear = []
-
-    gp_files = {'zz': [], 'xz': [], 'yz': []}
+    # GP models by the name of their output: wall stresses and lateral normal stresses
+    # (lat: one GP for the mean of xx and yy, otherwise xx and yy)
+    gp_files = {key: [] for key in ('zz', 'xz', 'yz', 'lat', 'xx', 'yy')}
 
     if args.gp:
-        gp_files['zz'] = [os.path.join(os.path.dirname(file), 'gp_zz.csv')
-                          for file in files
-                          if 'gp_zz.csv' in os.listdir(os.path.dirname(file))]
-
-        gp_files['xz'] = [os.path.join(os.path.dirname(file), 'gp_xz.csv')
-                          for file in files
-                          if 'gp_xz.csv' in os.listdir(os.path.dirname(file))]
-
-        gp_files['yz'] = [os.path.join(os.path.dirname(file), 'gp_yz.csv')
-                          for file in files
-                          if 'gp_yz.csv' in os.listdir(os.path.dirname(file))]
+        for key in gp_files:
+            gp_files[key] = [os.path.join(os.path.dirname(file), f'gp_{key}.csv')
+                             for file in files
+                             if os.path.isfile(os.path.join(os.path.dirname(file), f'gp_{key}.csv'))]
 
     plot_history(files, gp_files)
