@@ -57,9 +57,9 @@ implicit_solver:
 """
 
 
-from GaPFlow.models.continuum_wall_stress import NewtonParabolicFlowFluidGap, SlipGap, SlipLengthSlip
+from GaPFlow.models.continuum_wall_stress import IsoviscousParabolicFlowFluidGap, SlipGap, SlipLengthSlip
 
-fluidgap = NewtonParabolicFlowFluidGap(mu0=1.)
+fluidgap = IsoviscousParabolicFlowFluidGap(mu0=1.)
 
 
 viscosity = 1.

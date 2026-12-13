@@ -6,7 +6,7 @@ import io
 import pytest
 import numpy as np
 
-from GaPFlow.models.continuum_wall_stress import NewtonParabolicFlowFluidGap, SlipLengthSlip, EyringSlip, SlipGap
+from GaPFlow.models.continuum_wall_stress import IsoviscousParabolicFlowFluidGap, SlipLengthSlip, EyringSlip, SlipGap
 
 from GaPFlow.io import read_yaml_input
 from GaPFlow import Problem
@@ -163,7 +163,7 @@ for props in [
               ]:
 
     tauE, vE = props
-    fluidgap = NewtonParabolicFlowFluidGap(mu0=1.)
+    fluidgap = IsoviscousParabolicFlowFluidGap(mu0=1.)
     slip_top = EyringSlip(tc=tauE, vc=vE)
     slip_bot =  EyringSlip(tc=tauE, vc=vE)
     gap = SlipGap(fluidgap,

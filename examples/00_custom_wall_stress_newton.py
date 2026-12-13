@@ -57,9 +57,9 @@ implicit_solver:
 """
 
 
-from GaPFlow.models.continuum_wall_stress import NewtonParabolicFlowFluidGap
+from GaPFlow.models.continuum_wall_stress import IsoviscousParabolicFlowFluidGap
 
-gap = NewtonParabolicFlowFluidGap(mu0=1.)
+gap = IsoviscousParabolicFlowFluidGap(mu0=1.)
 
 with io.StringIO(config) as ymlfile:
     inp = read_yaml_input(ymlfile)

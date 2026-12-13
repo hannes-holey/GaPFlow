@@ -1,5 +1,5 @@
 import functools
-from typing import NamedTuple
+from typing import NamedTuple, Callable
 
 import jax
 import jax.numpy as jnp
@@ -9,7 +9,7 @@ from jax import Array
 
 from jax_autovmap import autovmap
 from soldis.newton import NewtonSolver, NewtonSolverOptions
-
+from GaPFlow import scalar_solver
 
 def accept_gap_params(method):
     """Allow Gap methods to be called with a Gap.Params instance or unfolded scalars.
@@ -54,6 +54,8 @@ class Gap:
         dh_dy: float
 
         wall_velocities: jnp.ndarray
+
+
     # def __init__(self):
     #
     #
@@ -168,15 +170,36 @@ class ParabolicFlowFluidGap(Gap):
 
         return velocity
 
-class NewtonParabolicFlowFluidGap(ParabolicFlowFluidGap):
+class IsoviscousParabolicFlowFluidGap(ParabolicFlowFluidGap):
     def __init__(self, mu0):
         self.mu0= mu0
 
 
     def wall_stress(self, params: Gap.Params) -> Array:
         etapt_cav = self.mu0 * (1.0 - params.theta)
-        return etapt_cav * NewtonParabolicFlowFluidGap._shear_rates_2D(params)
+        return etapt_cav * IsoviscousParabolicFlowFluidGap._shear_rates_2D(params)
 
+class NewtonianParabolicFlowFluidGap(ParabolicFlowFluidGap):
+    def __init__(self, eta_of_p: Callable[[float], float], rho_of_p: Callable[[float], float],
+                 p_ini: float =  1., solver_options:  dict | None = None):
+        self.eta_of_p = eta_of_p
+        self.rho_of_p = rho_of_p
+        _solver_options = {'maxit': 100, 'tol': 1e-10 * self.rho_of_p(p_ini), "relax": 1., "verbose":False}
+        if solver_options is not None:
+            _solver_options |= solver_options
+
+        # Inverting rho of p to p of rho
+        @jit
+        def residual(p, rho):
+            return self.rho_of_p(p) - rho
+
+        self.p_of_rho = lambda rho, p0 = p_ini: scalar_solver.solve_newton(lambda p: residual(p, rho), x0 =p0, **_solver_options)
+
+    def wall_stress(self, params: Gap.Params) -> Array:
+        p = self.p_of_rho(params.rho)
+        etapt = self.eta_of_p(p)
+        etapt_cav = etapt * (1.0 - params.theta)
+        return etapt_cav * IsoviscousParabolicFlowFluidGap._shear_rates_2D(params)
 
 
 class SlipGap(Gap):
@@ -286,4 +309,8 @@ class EyringSlip(Slip):
 #     def stress(self, slip_velocity: float):
 #         v = slip_velocity / self.vc
 #         return 2 * self.tc * (jnp.sqrt(1 + v ** 2) - jnp.abs(v)) * v
+
+
+
+################################## Generalized Reynolds.
 
