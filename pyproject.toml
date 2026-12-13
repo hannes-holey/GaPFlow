@@ -46,6 +46,7 @@ dependencies = [
 	"IPython",
 	"jax-autovmap>=0.3.0",
 	"soldis>=0.1.0",
+	"quadax>=0.3.1",
 ]
 
 [project.optional-dependencies]

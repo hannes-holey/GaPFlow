@@ -38,7 +38,7 @@ geometry:
     V: 0.
 numerics:
     solver: implicit
-    dt: 1.0
+    dt: 0.0001
     tol: 1e-3
     max_it: 10000
 
@@ -81,7 +81,7 @@ P0 = 1.
 fig, [ax1, ax2, ax3] = plt.subplots(3, 1 , sharex=True, sharey=False, figsize=np.array((7, 12)) * 0.9)
 U =1
 
-for pR in [0.1, 0.5]:
+for pR in [0.1]:
 
     # gap = SlipGap(fluidgap,
     #               SlipLengthSlip(0.0001, viscosity=viscosity),  # Reference has slip only on the top
