@@ -138,6 +138,7 @@ class GaussianProcessSurrogate:
 
             self.kernel_spec = load_kernel(self.kernel_config)
             self._kernel_ctx = None
+            self.params = None  # hyperparameters of the last training
 
     def init_database(self, dim: int) -> None:
         """Triggers the first database initialization.
@@ -336,6 +337,16 @@ class GaussianProcessSurrogate:
             for i, l in enumerate(self.active_dims):
                 self.history[f'lengthscale_{l}'].append(self.kernel_lengthscale[i])
 
+            # All hyperparameters (raw values, e.g. logarithms), one column per entry;
+            # columns of parameters that appear later are filled with NaN before
+            n_rows = len(self.history['step'])
+            for key, value in _flat_params(self.params).items():
+                column = self.history.setdefault(key, [jnp.nan] * (n_rows - 1))
+                column.append(value)
+            for column in self.history.values():
+                if len(column) < n_rows:
+                    column.append(jnp.nan)
+
     def _print_opt_summary(self, params) -> None:
         """Print summary of optimization results."""
 
@@ -382,10 +393,17 @@ class GaussianProcessSurrogate:
         return GaussianProcess(kernel, X, diag=diag)
 
     def _init_params(self) -> list[dict]:
-        """Starting values of the hyperparameters (one dict per start)."""
+        """Starting values of the hyperparameters (one dict per start).
+
+        With ``warm_start``, the hyperparameters of the previous training are an additional start
+        (if they have the same structure).
+        """
         starts = self.kernel_spec.init_params(self._kernel_ctx, self.Xtrain, self.Ytrain)
         if not self.fix_noise:
             starts = [{'log_jitter': jnp.log(1e-3), **s} for s in starts]
+        if self.kernel_spec.warm_start and self.params is not None \
+                and jax.tree_util.tree_structure(self.params) == jax.tree_util.tree_structure(starts[0]):
+            starts.append(self.params)
         return starts
 
     def _train(self, reason: int = 0) -> None:
@@ -428,6 +446,7 @@ class GaussianProcessSurrogate:
             if soln is None or trial.state.fun_val < soln.state.fun_val:
                 soln = trial
 
+        self.params = soln.params
         self.gp = self.build_gp(soln.params, self.Xtrain, self.Yerr)
 
         self._objective = soln.state.fun_val
@@ -632,8 +651,8 @@ class GaussianProcessSurrogate:
             for i in sorted_indices:
                 Xnew = Xtest[i][None, :]
 
-                # Similarity between selected point and all requested training points
-                similarity_score = self.gp.kernel(Xnew, self.Xtrain_target) / self.kernel_variance
+                # Similarity (kernel correlation) between selected point and all requested training points
+                similarity_score = self._correlation(Xnew, self.Xtrain_target)
                 smax = similarity_score.max()
                 smin = similarity_score.min()
 
@@ -654,6 +673,16 @@ class GaussianProcessSurrogate:
         _Xnew = _Xtest[selected, :][None, :]
 
         return _Xnew
+
+    def _correlation(self, X1: JAXArray, X2: JAXArray) -> JAXArray:
+        """Kernel correlation k(x1, x2) / sqrt(k(x1, x1) k(x2, x2)) (1 for identical inputs).
+
+        For a stationary kernel, k(x, x) is the kernel variance; non-stationary kernels
+        (e.g. with an amplitude that depends on the input) need the normalization by both.
+        """
+        kernel = self.gp.kernel
+        diag1, diag2 = kernel(X1), kernel(X2)  # without a second argument: the diagonal
+        return kernel(X1, X2) / jnp.sqrt(diag1[:, None] * diag2[None, :])
 
     # ------------------------------------------------------------------
     # Main Predict/Active Loop
@@ -819,3 +848,16 @@ def _predict_single_output(gp: GaussianProcess,
     Yvar = cond_gp.variance
 
     return Ytest, Yvar, alpha, noise
+
+
+def _flat_params(params: dict | None) -> dict:
+    """Hyperparameters as history columns: ``param_<name>`` (scalars), ``param_<name>_<i>`` (arrays)."""
+    flat = {}
+    for name, value in (params or {}).items():
+        value = jnp.asarray(value)
+        if value.ndim == 0:
+            flat[f'param_{name}'] = value
+        else:
+            for i, v in enumerate(jnp.ravel(value)):
+                flat[f'param_{name}_{i}'] = v
+    return flat

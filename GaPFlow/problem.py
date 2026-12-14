@@ -40,6 +40,7 @@ from .topography import Topography
 from .io import read_yaml_input, write_yaml, create_output_directory, history_to_csv
 from .utils import handle_signals, get_termination_signals, above_tolerance
 from .models import WallStress, BulkStress, Pressure, LateralStress
+from .models.kernels import copy_kernel_files
 from .integrate import predictor_corrector, source
 from .md import Mock, LennardJones, GoldAlkane
 from .viz.plotting import _plot_height_1d_from_field, _plot_height_2d_from_field
@@ -190,7 +191,8 @@ class Problem:
                 full_dict[k] = v
 
             if database is not None:
-                full_dict['gp'] = gp
+                # Kernel files are copied to the output directory, config.yml refers to the copies
+                full_dict['gp'] = copy_kernel_files(gp, self.outdir)
                 full_dict['db'] = database.config
                 full_dict['md'] = database.md_config
 

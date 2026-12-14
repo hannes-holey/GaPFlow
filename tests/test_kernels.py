@@ -95,7 +95,7 @@ def test_kernel_file_relative_to_yaml(tmp_path):
 
     with open(tmp_path / 'out' / 'config.yml') as f:
         config = yaml.safe_load(f)
-    assert config['gp']['press']['kernel']['file'] == str(tmp_path / 'kernels' / 'my_kernel.py')
+    assert config['gp']['press']['kernel']['source'] == str(tmp_path / 'kernels' / 'my_kernel.py')
 
 
 def test_kernel_options_and_context(tmp_path):
@@ -145,7 +145,7 @@ def test_feature_names():
 
 
 def test_kernel_input_errors(tmp_path):
-    assert sanitize_kernel(None) == {'file': None, 'options': {}}
+    assert sanitize_kernel(None) == {'file': None, 'options': {}, 'warm_start': False}
     assert load_kernel(None).name == 'matern32'
     with pytest.raises(FileNotFoundError):
         sanitize_kernel({'file': 'missing.py'}, base_dir=str(tmp_path))
@@ -162,3 +162,109 @@ def test_kernel_input_errors(tmp_path):
                    'def build_kernel(params, ctx, options):\n    return None\n')
     with pytest.raises(TypeError, match='dict'):
         load_kernel({'file': str(bad)}).init_params(None, jnp.zeros((1, 1)), jnp.zeros(1))
+
+
+# A non-stationary kernel for the tests: Matern 3/2 plus a cosine in h (in physical units)
+# whose amplitude decays with h
+DECAYING_COSINE = """
+import jax.numpy as jnp
+from tinygp import kernels, transforms
+
+
+class DecayingCosine(kernels.Kernel):
+    weight: jnp.ndarray
+    freq: jnp.ndarray
+    decay: jnp.ndarray
+    dim: int
+    h_scale: float
+    h_shift: float
+
+    def evaluate(self, X1, X2):
+        h1 = X1[self.dim] * self.h_scale + self.h_shift
+        h2 = X2[self.dim] * self.h_scale + self.h_shift
+        envelope = jnp.exp(-(h1 + h2 - 2. * self.h_shift) / self.decay)
+        return self.weight * envelope * jnp.cos(2. * jnp.pi * self.freq * (h1 - h2))
+
+
+def init_params(ctx, X, Y, options):
+    return [{'log_amp': jnp.log(1.), 'log_scale': jnp.log(0.5 * jnp.ones(len(ctx.features))),
+             'log_w': jnp.log(0.5), 'log_mu': jnp.log(jnp.array([1. / period])), 'log_decay': jnp.log(4.)}
+            for period in options['periods']]
+
+
+def build_kernel(params, ctx, options):
+    matern = jnp.exp(params['log_amp']) * transforms.Linear(
+        jnp.exp(-params['log_scale']), kernels.stationary.Matern32(distance=kernels.distance.L2Distance()))
+    dim = ctx.dim('h')
+    return matern + DecayingCosine(jnp.exp(params['log_w']), jnp.exp(params['log_mu'][0]),
+                                   jnp.exp(params['log_decay']), dim,
+                                   float(ctx.x_scale[dim]), float(ctx.x_shift[dim]))
+"""
+
+
+def test_nonstationary_kernel_active_learning(tmp_path):
+    """A non-stationary kernel trains, selects new MD runs (with similarity check) and writes its history."""
+    kernel_file = tmp_path / 'decaying_cosine.py'
+    kernel_file.write_text(DECAYING_COSINE)
+    yml = journal_bearing(tmp_path / 'out').replace('    press:\n', f"""    press:
+        similarity_check: True
+        kernel:
+            file: {kernel_file}
+            options: {{periods: [4., 6.]}}
+            warm_start: True
+""", 1)
+    problem = run_steps(yml, steps=10)
+    gp = problem.pressure
+
+    assert gp.database.size > 3  # active learning added MD runs
+    assert gp.params['log_mu'].shape == (1,)
+    assert all(np.all(np.isfinite(v)) for v in gp.params.values())
+
+    # One history column per hyperparameter entry; Matern-only columns are NaN
+    history = gp.history
+    assert np.all(np.isfinite(np.asarray(history['param_log_mu_0'], dtype=float)))
+    assert np.all(np.isfinite(np.asarray(history['param_log_decay'], dtype=float)))
+    assert np.all(np.isnan(np.asarray(history['variance'], dtype=float)))
+    assert len({len(v) for v in history.values()}) == 1
+
+    # Warm start: the previous hyperparameters are an additional start
+    gp._kernel_ctx = gp.kernel_context
+    assert len(gp._init_params()) == 2 + 1
+
+
+def test_kernel_file_copied_to_output(tmp_path):
+    """The output directory holds a copy of the kernel file; its config.yml can be rerun."""
+    yml = with_kernel(journal_bearing(tmp_path / 'out', active_learning=False), MATERN_FILE, ['press', 'shear'])
+    problem = Problem.from_string(yml)
+    problem._pre_run()
+
+    copy = tmp_path / 'out' / 'kernels' / 'matern32.py'
+    assert copy.read_bytes() == open(MATERN_FILE, 'rb').read()
+    with open(tmp_path / 'out' / 'config.yml') as f:
+        config = yaml.safe_load(f)
+    for section in ['press', 'shear']:
+        kernel = config['gp'][section]['kernel']
+        assert kernel['file'] == os.path.join('kernels', 'matern32.py')
+        assert kernel['source'] == os.path.abspath(MATERN_FILE)
+        assert kernel['sha256'] == problem.pressure.kernel_spec.sha256
+    # The input sections are unchanged (original file)
+    assert problem.pressure.kernel_spec.file == os.path.abspath(MATERN_FILE)
+
+    # Rerun from the written config: the copy is used (relative to config.yml)
+    sanitized = sanitize_kernel(config['gp']['press']['kernel'], base_dir=str(tmp_path / 'out'))
+    assert sanitized['file'] == str(copy)
+    assert load_kernel(sanitized).sha256 == kernel['sha256']
+
+    # A changed kernel file is reported
+    copy.write_text(copy.read_text() + '\n# changed\n')
+    with pytest.warns(UserWarning, match='checksum'):
+        sanitize_kernel(config['gp']['press']['kernel'], base_dir=str(tmp_path / 'out'))
+
+
+def test_correlation_matches_variance_normalization(tmp_path):
+    """For the Matern kernel, the kernel correlation is k(x, x') divided by the kernel variance."""
+    problem = run_steps(journal_bearing(tmp_path / 'out', active_learning=False), steps=1)
+    gp = problem.pressure
+    X = gp.Xtrain
+    np.testing.assert_allclose(gp._correlation(X[:1], X), gp.gp.kernel(X[:1], X) / gp.kernel_variance, rtol=1e-12)
+    np.testing.assert_allclose(gp._correlation(X, X).diagonal(), 1., rtol=1e-12)

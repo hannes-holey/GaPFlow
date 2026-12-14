@@ -409,7 +409,9 @@ def sanitize_kernel(k, base_dir=None):
 
     ``file``: Python file defining ``init_params`` and ``build_kernel`` (see
     :mod:`GaPFlow.models.kernels`), relative to ``base_dir``; without it, the built-in
-    Matern 3/2 kernel. ``options``: passed to both functions.
+    Matern 3/2 kernel. ``options``: passed to both functions. ``warm_start``: also start
+    each training from the previous hyperparameters. ``sha256`` and ``source`` are written
+    to the output ``config.yml`` (checksum and original path of the copied kernel file).
     """
     from .models.kernels import load_kernel
 
@@ -417,14 +419,17 @@ def sanitize_kernel(k, base_dir=None):
         k = {}
     if not isinstance(k, dict):
         raise TypeError(f"'kernel' must be a mapping with 'file' and 'options', got {k!r}")
-    unknown = set(k) - {'file', 'options'}
+    allowed = {'file', 'options', 'warm_start', 'sha256', 'source'}
+    unknown = set(k) - allowed
     if unknown:
-        raise ValueError(f"Unknown 'kernel' entries: {sorted(unknown)} (allowed: 'file', 'options')")
+        raise ValueError(f"Unknown 'kernel' entries: {sorted(unknown)} (allowed: {sorted(allowed)})")
 
-    out = {'file': None, 'options': dict(k.get('options') or {})}
+    out = {'file': None, 'options': dict(k.get('options') or {}), 'warm_start': bool(k.get('warm_start', False))}
     if k.get('file') is not None:
         path = os.path.expanduser(str(k['file']))
         out['file'] = os.path.abspath(os.path.join(base_dir or os.getcwd(), path))
+        if k.get('sha256'):
+            out['sha256'] = str(k['sha256'])
 
     # Fail early: the file must exist and define both functions
     load_kernel(out)

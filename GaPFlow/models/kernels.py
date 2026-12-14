@@ -44,14 +44,22 @@ YAML input (per GP section)::
     gp:
       press:
         kernel:
-          file: kernels/layering.py   # relative to the YAML file
+          file: kernels/my_kernel.py  # relative to the YAML file
           options: {periods: [4.3]}
 
 Without a ``kernel`` entry (or without ``file``), the built-in Matérn 3/2 kernel is used.
+With ``warm_start: true``, every training after the first also starts from the previous
+hyperparameters, and the best fit is kept.
+
+The kernel file is copied into the output directory (``kernels/``); the ``config.yml``
+written there refers to the copy and its SHA-256 checksum, so that it can be rerun.
 """
 import hashlib
 import importlib.util
 import os
+import shutil
+import warnings
+from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -150,6 +158,7 @@ class Kernel:
     init_params_func: Callable
     build_kernel_func: Callable
     options: dict = field(default_factory=dict)
+    warm_start: bool = False
     file: str | None = None
     sha256: str | None = None
 
@@ -183,13 +192,62 @@ def _load_module(path: str):
     return _MODULE_CACHE[key], digest
 
 
+def file_sha256(path: str) -> str:
+    """SHA-256 checksum of a file."""
+    with open(path, 'rb') as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def copy_kernel_files(gp: dict | None, outdir: str) -> dict | None:
+    """Copy the kernel files of all GP sections into ``outdir/kernels``.
+
+    Parameters
+    ----------
+    gp : dict or None
+        Sanitized GP input.
+    outdir : str
+        Output directory.
+
+    Returns
+    -------
+    dict or None
+        Copy of ``gp`` for the output ``config.yml``: kernel files refer to the copies
+        (relative to ``outdir``), with checksum and original path.
+    """
+    if gp is None:
+        return None
+    gp = deepcopy(gp)
+    copies = {}  # source -> relative path of the copy
+    for section in gp.values():
+        if not isinstance(section, dict) or not (section.get('kernel') or {}).get('file'):
+            continue
+        kernel = section['kernel']
+        src = kernel['file']
+        if src not in copies:
+            name = os.path.basename(src)
+            stem, ext = os.path.splitext(name)
+            i = 1
+            while os.path.join('kernels', name) in copies.values():  # same name, other file
+                name = f'{stem}_{i}{ext}'
+                i += 1
+            os.makedirs(os.path.join(outdir, 'kernels'), exist_ok=True)
+            shutil.copyfile(src, os.path.join(outdir, 'kernels', name))
+            copies[src] = os.path.join('kernels', name)
+        kernel['file'] = copies[src]
+        kernel['source'] = src
+        kernel['sha256'] = file_sha256(src)
+    return gp
+
+
 def load_kernel(config: dict | None) -> Kernel:
     """Kernel from the (sanitized) ``kernel`` entry of a GP section.
 
     Parameters
     ----------
     config : dict or None
-        ``{'file': path or None, 'options': dict}``. Without a file: the built-in Matérn 3/2 kernel.
+        ``{'file': path or None, 'options': dict, 'warm_start': bool}``, optionally with the
+        ``sha256`` checksum the file must have (a warning if not). Without a file: the built-in
+        Matérn 3/2 kernel.
 
     Returns
     -------
@@ -197,18 +255,21 @@ def load_kernel(config: dict | None) -> Kernel:
     """
     config = config or {}
     options = dict(config.get('options') or {})
+    warm_start = bool(config.get('warm_start', False))
     path = config.get('file')
 
     if path is None:
-        return Kernel('matern32', matern32_init_params, matern32_build_kernel, options)
+        return Kernel('matern32', matern32_init_params, matern32_build_kernel, options, warm_start=warm_start)
 
     if not os.path.isfile(path):
         raise FileNotFoundError(f"Kernel file not found: {path}")
 
     module, digest = _load_module(path)
+    if config.get('sha256') and config['sha256'] != digest:
+        warnings.warn(f"Kernel file {path} differs from the one used before (checksum mismatch).")
     for func in ('init_params', 'build_kernel'):
         if not callable(getattr(module, func, None)):
             raise AttributeError(f"Kernel file {path} must define a function '{func}'.")
 
     return Kernel(os.path.basename(path), module.init_params, module.build_kernel, options,
-                  file=path, sha256=digest)
+                  warm_start=warm_start, file=path, sha256=digest)
