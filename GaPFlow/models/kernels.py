@@ -1,0 +1,214 @@
+#
+# Copyright 2026 Hannes Holey
+#
+# ### MIT License
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+#
+"""GP kernels: the built-in Matérn kernel and user-defined kernels from a Python file.
+
+A kernel file is a Python module with two functions::
+
+    def init_params(ctx, X, Y, options):
+        # Starting values of the hyperparameters: a dict of JAX arrays,
+        # or a list of such dicts (several starts, the best fit is kept)
+        ...
+
+    def build_kernel(params, ctx, options):
+        # The tinygp kernel (without observation noise) for these hyperparameters
+        ...
+
+``ctx`` is a :class:`KernelContext` (the GP's input features and their current
+normalization), ``X`` and ``Y`` are the normalized training data, ``options`` is
+the ``options`` dict of the ``kernel`` entry in the YAML input. GaPFlow adds the
+observation noise (and the jitter, without ``fix_noise``) itself.
+
+YAML input (per GP section)::
+
+    gp:
+      press:
+        kernel:
+          file: kernels/layering.py   # relative to the YAML file
+          options: {periods: [4.3]}
+
+Without a ``kernel`` entry (or without ``file``), the built-in Matérn 3/2 kernel is used.
+"""
+import hashlib
+import importlib.util
+import os
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+import jax.numpy as jnp
+import numpy as np
+from tinygp import kernels, transforms
+
+# Names of the base input features (index in the database inputs)
+FEATURE_NAMES = ('rho', 'jx', 'jy', 'h', 'dhdx', 'dhdy', 'U', 'V')
+
+
+@dataclass(frozen=True)
+class KernelContext:
+    """Input features of a GP and their normalization at the time of training.
+
+    The GP inputs are normalized, ``x = (x_phys - x_shift) / x_scale``, with factors that
+    change when the database grows. Kernels that need physical units (e.g. a period
+    in Angstrom) convert with :meth:`to_physical`.
+
+    Attributes
+    ----------
+    features : tuple of str
+        Names of the GP inputs (the active dimensions): ``rho, jx, jy, h, dhdx, dhdy, U, V``,
+        ``f[i]`` for extra features, or the expression of a derived feature.
+    x_shift, x_scale : np.ndarray
+        Normalization of the GP inputs.
+    n_train : int
+        Number of training samples.
+    """
+    features: tuple
+    x_shift: np.ndarray
+    x_scale: np.ndarray
+    n_train: int
+
+    def dim(self, name: str) -> int:
+        """Column of the input feature ``name`` in the GP inputs."""
+        try:
+            return self.features.index(name)
+        except ValueError:
+            raise ValueError(f"Feature '{name}' is not a GP input (inputs: {', '.join(self.features)}). "
+                             "Add it to active_dims.") from None
+
+    def to_physical(self, x, name: str):
+        """Physical value of the normalized input ``x`` of feature ``name``."""
+        i = self.dim(name)
+        return x * self.x_scale[i] + self.x_shift[i]
+
+
+def feature_names(active_dims, num_extra_features: int = 0, derived_expressions=()) -> tuple:
+    """Names of the input features with indices ``active_dims``.
+
+    Index layout of the database inputs: base features (``FEATURE_NAMES``), extra features
+    (``f[i]``), derived features (their expression).
+    """
+    first_derived = len(FEATURE_NAMES) + num_extra_features
+
+    def name(i):
+        if i < len(FEATURE_NAMES):
+            return FEATURE_NAMES[i]
+        if i < first_derived:
+            return f'f[{i}]'
+        return list(derived_expressions)[i - first_derived]
+
+    return tuple(name(i) for i in active_dims)
+
+
+# ----------------------------------------------------------------------
+# Built-in kernel
+# ----------------------------------------------------------------------
+def matern32_init_params(ctx: KernelContext, X, Y, options: dict) -> dict:
+    """Unit amplitude, lengthscale 0.5 (normalized inputs) in every dimension."""
+    return {
+        "log_amp": jnp.log(1.),
+        "log_scale": jnp.log(jnp.ones(len(ctx.features)) * 0.5),
+    }
+
+
+def matern32_build_kernel(params: dict, ctx: KernelContext, options: dict):
+    """Anisotropic Matérn 3/2 kernel."""
+    return jnp.exp(params["log_amp"]) * transforms.Linear(
+        jnp.exp(-params["log_scale"]),
+        kernels.stationary.Matern32(distance=kernels.distance.L2Distance()),
+    )
+
+
+# ----------------------------------------------------------------------
+# Kernel specification
+# ----------------------------------------------------------------------
+@dataclass
+class Kernel:
+    """A GP kernel: how to build it and where its hyperparameters start.
+
+    Use :func:`load_kernel` to create one from the ``kernel`` entry of the GP input.
+    """
+    name: str
+    init_params_func: Callable
+    build_kernel_func: Callable
+    options: dict = field(default_factory=dict)
+    file: str | None = None
+    sha256: str | None = None
+
+    def init_params(self, ctx: KernelContext, X, Y) -> list[dict]:
+        """Starting values of the hyperparameters, always as a list of starts."""
+        starts = self.init_params_func(ctx, X, Y, self.options)
+        starts = starts if isinstance(starts, (list, tuple)) else [starts]
+        if len(starts) == 0 or not all(isinstance(s, dict) for s in starts):
+            raise TypeError(f"init_params of kernel '{self.name}' must return a dict or a list of dicts.")
+        return list(starts)
+
+    def build(self, params: dict, ctx: KernelContext):
+        """The tinygp kernel for the hyperparameters ``params``."""
+        return self.build_kernel_func(params, ctx, self.options)
+
+
+_MODULE_CACHE: dict[str, Any] = {}
+
+
+def _load_module(path: str):
+    """Import a kernel file (once per file and content)."""
+    with open(path, 'rb') as f:
+        digest = hashlib.sha256(f.read()).hexdigest()
+    key = f'{path}:{digest}'
+    if key not in _MODULE_CACHE:
+        stem = os.path.splitext(os.path.basename(path))[0]
+        spec = importlib.util.spec_from_file_location(f'gapflow_kernel_{stem}_{digest[:12]}', path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _MODULE_CACHE[key] = module
+    return _MODULE_CACHE[key], digest
+
+
+def load_kernel(config: dict | None) -> Kernel:
+    """Kernel from the (sanitized) ``kernel`` entry of a GP section.
+
+    Parameters
+    ----------
+    config : dict or None
+        ``{'file': path or None, 'options': dict}``. Without a file: the built-in Matérn 3/2 kernel.
+
+    Returns
+    -------
+    Kernel
+    """
+    config = config or {}
+    options = dict(config.get('options') or {})
+    path = config.get('file')
+
+    if path is None:
+        return Kernel('matern32', matern32_init_params, matern32_build_kernel, options)
+
+    if not os.path.isfile(path):
+        raise FileNotFoundError(f"Kernel file not found: {path}")
+
+    module, digest = _load_module(path)
+    for func in ('init_params', 'build_kernel'):
+        if not callable(getattr(module, func, None)):
+            raise AttributeError(f"Kernel file {path} must define a function '{func}'.")
+
+    return Kernel(os.path.basename(path), module.init_params, module.build_kernel, options,
+                  file=path, sha256=digest)

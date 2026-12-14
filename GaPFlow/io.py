@@ -101,6 +101,11 @@ def read_yaml_input(file):
 
     print_header("PROBLEM SETUP")
 
+    # Relative paths in the input (kernel files) are relative to the input file,
+    # or to the working directory for input without a file (e.g. a string)
+    name = getattr(file, 'name', None)
+    base_dir = os.path.dirname(os.path.abspath(name)) if isinstance(name, str) else os.getcwd()
+
     # TODO: check if complete
     sanitizing_functions = {'options': sanitize_options,
                             'grid': sanitize_grid,
@@ -118,7 +123,12 @@ def read_yaml_input(file):
     for key, func in sanitizing_functions.items():
         print(f'- {key}:')
         val = raw_dict.get(key)
-        sanitized_dict[key] = func(val) if val is not None else None
+        if val is None:
+            sanitized_dict[key] = None
+        elif key == 'gp':
+            sanitized_dict[key] = func(val, base_dir=base_dir)
+        else:
+            sanitized_dict[key] = func(val)
 
     print_header("PROBLEM SETUP COMPLETED")
 
@@ -394,7 +404,35 @@ def sanitize_numerics(d):
     return out
 
 
-def sanitize_gp(d):
+def sanitize_kernel(k, base_dir=None):
+    """Sanitize the ``kernel`` entry of a GP section.
+
+    ``file``: Python file defining ``init_params`` and ``build_kernel`` (see
+    :mod:`GaPFlow.models.kernels`), relative to ``base_dir``; without it, the built-in
+    Matern 3/2 kernel. ``options``: passed to both functions.
+    """
+    from .models.kernels import load_kernel
+
+    if k is None:
+        k = {}
+    if not isinstance(k, dict):
+        raise TypeError(f"'kernel' must be a mapping with 'file' and 'options', got {k!r}")
+    unknown = set(k) - {'file', 'options'}
+    if unknown:
+        raise ValueError(f"Unknown 'kernel' entries: {sorted(unknown)} (allowed: 'file', 'options')")
+
+    out = {'file': None, 'options': dict(k.get('options') or {})}
+    if k.get('file') is not None:
+        path = os.path.expanduser(str(k['file']))
+        out['file'] = os.path.abspath(os.path.join(base_dir or os.getcwd(), path))
+
+    # Fail early: the file must exist and define both functions
+    load_kernel(out)
+
+    return out
+
+
+def sanitize_gp(d, base_dir=None):
 
     out = {}
     use_press_gp = 'press' in d.keys()
@@ -432,6 +470,8 @@ def sanitize_gp(d):
             out[sk]['atol_reduction_factor'] = float(ds.get('atol_reduction_factor', 0.5))
             out[sk]['tol_rmid'] = float(ds.get('tol_rmid', 1e-6))
             out[sk]['tol_alpha'] = float(ds.get('tol_alpha', 2.))
+
+            out[sk]['kernel'] = sanitize_kernel(ds.get('kernel'), base_dir)
 
             # For shear/2D: need to distinguish (x and y)
             if sk in ('press', 'lateral'):
