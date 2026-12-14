@@ -115,6 +115,7 @@ class WallStress(GaussianProcessSurrogate):
             self.allowed_skips = gp['allowed_skips']
             self.fix_noise = gp['fix_noise']
             self.pause_on_high_residual = gp['pause_on_high_residual']
+            self.kernel_config = gp.get('kernel')
         else:
             self.is_gp_model = False
             self.use_active_learning = False
@@ -288,16 +289,6 @@ class WallStress(GaussianProcessSurrogate):
         return jnp.mean(Yerr_all / self.Yscale)
 
     @property
-    def kernel_variance(self) -> JAXArray:
-        """Return kernel variance (JAX scalar or array)."""
-        return self.gp.kernel.kernel1.value
-
-    @property
-    def kernel_lengthscale(self) -> JAXArray:
-        """Return kernel lengthscale(s)."""
-        return self.gp.kernel.kernel2.scale
-
-    @property
     def obs_stddev(self) -> JAXArray:
         """Observation standard deviation (normalized)."""
         return self.Yerr
@@ -308,12 +299,6 @@ class WallStress(GaussianProcessSurrogate):
     def init(self) -> None:
         """Run first training and inference."""
         if self.is_gp_model:
-            self.params_init = {
-                "log_amp": jnp.log(1.),
-                "log_scale": jnp.log(jnp.ones(len(self.active_dims)) * 0.5),
-                "log_jitter": jnp.log(1e-3)
-            }
-
             self._train()
             self._infer()
 
@@ -552,6 +537,7 @@ class Pressure(GaussianProcessSurrogate):
             self.allowed_skips = gp['allowed_skips']
             self.fix_noise = gp['fix_noise']
             self.pause_on_high_residual = gp['pause_on_high_residual']
+            self.kernel_config = gp.get('kernel')
         else:
             self.is_gp_model = False
             self.use_active_learning = False
@@ -619,16 +605,6 @@ class Pressure(GaussianProcessSurrogate):
         return jnp.mean(self.database.Ytrain_err[:self.last_fit_train_size, 0])
 
     @property
-    def kernel_variance(self) -> JAXArray:
-        """Kernel variance for pressure GP."""
-        return self.gp.kernel.kernel1.value
-
-    @property
-    def kernel_lengthscale(self) -> JAXArray:
-        """Kernel lengthscale for pressure GP."""
-        return self.gp.kernel.kernel2.scale
-
-    @property
     def obs_stddev(self) -> JAXArray:
         """Observation standard deviation for pressure GP."""
         return self.Yerr
@@ -638,12 +614,6 @@ class Pressure(GaussianProcessSurrogate):
         if self.is_gp_model:
             # for sound speed
             self.eos = lambda x: self.gp.predict(self.Ytrain, x[None, :]).squeeze()
-
-            self.params_init = {
-                "log_amp": jnp.log(1.),
-                "log_scale": jnp.log(jnp.ones(len(self.active_dims)) * 0.5),
-                "log_jitter": jnp.log(1e-3)
-            }
 
             self._train()
             self._infer()
@@ -760,6 +730,7 @@ class LateralStress(GaussianProcessSurrogate):
             self.allowed_skips = gp['allowed_skips']
             self.fix_noise = gp['fix_noise']
             self.pause_on_high_residual = gp['pause_on_high_residual']
+            self.kernel_config = gp.get('kernel')
 
             self._targets_cache = None
         else:
@@ -850,16 +821,6 @@ class LateralStress(GaussianProcessSurrogate):
         return jnp.mean(self._targets[2]) / self.Yscale
 
     @property
-    def kernel_variance(self) -> JAXArray:
-        """Kernel variance."""
-        return self.gp.kernel.kernel1.value
-
-    @property
-    def kernel_lengthscale(self) -> JAXArray:
-        """Kernel lengthscale."""
-        return self.gp.kernel.kernel2.scale
-
-    @property
     def obs_stddev(self) -> JAXArray:
         """Observation standard deviation."""
         return self.Yerr
@@ -874,12 +835,6 @@ class LateralStress(GaussianProcessSurrogate):
 
             # for sound speed
             self.eos = lambda x: self.gp.predict(self.Ytrain, x[None, :]).squeeze()
-
-            self.params_init = {
-                "log_amp": jnp.log(1.),
-                "log_scale": jnp.log(jnp.ones(len(self.active_dims)) * 0.5),
-                "log_jitter": jnp.log(1e-3)
-            }
 
             self._train()
             self._infer()

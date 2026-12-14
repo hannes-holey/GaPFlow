@@ -30,6 +30,7 @@ from typing import Tuple, Deque
 
 import jax
 import jax.numpy as jnp
+import numpy as np
 from muGrid.Field import wrap_field
 
 # jaxopt is deprecated, may switch to optax or similar
@@ -42,6 +43,7 @@ from tinygp import GaussianProcess, kernels, transforms
 from ..db import _eval_derived_expr
 from ..logging import get_logger
 from ..utils import above_tolerance
+from .kernels import KernelContext, feature_names, load_kernel
 
 logger = get_logger("gapflow.gp")
 
@@ -77,7 +79,7 @@ class GaussianProcessSurrogate:
     similarity_check: bool
     allowed_skips: int
     pause_on_high_residual: bool
-    params_init: dict
+    kernel_config: dict | None = None  # 'kernel' entry of the GP input (None: built-in Matern 3/2)
     noise: Tuple[float, float]
     prop: dict
     geo: dict
@@ -134,10 +136,9 @@ class GaussianProcessSurrogate:
             for li in self.active_dims:
                 self.history[f'lengthscale_{li}'] = []
 
-            if self.fix_noise:
-                self.func = multi_in_single_out
-            else:
-                self.func = multi_in_single_out_jitter
+            self.kernel_spec = load_kernel(self.kernel_config)
+            self._kernel_ctx = None
+            self.params = None  # hyperparameters of the last training
 
     def init_database(self, dim: int) -> None:
         """Triggers the first database initialization.
@@ -153,18 +154,6 @@ class GaussianProcessSurrogate:
     # ------------------------------------------------------------------
     # Abstract Properties (must be implemented by subclasses)
     # ------------------------------------------------------------------
-
-    @property
-    @abc.abstractmethod
-    def kernel_lengthscale(self):
-        """Kernel lengthscale(s)."""
-        raise NotImplementedError
-
-    @property
-    @abc.abstractmethod
-    def kernel_variance(self):
-        """Kernel variance."""
-        raise NotImplementedError
 
     @property
     @abc.abstractmethod
@@ -205,6 +194,38 @@ class GaussianProcessSurrogate:
     # ------------------------------------------------------------------
     # Convenience properties
     # ------------------------------------------------------------------
+    @property
+    def _amplitude_and_transform(self):
+        """(Constant, Linear transform) of a kernel shaped like the built-in one, else None."""
+        k = self.gp.kernel
+        if isinstance(k, kernels.Product) and isinstance(k.kernel1, kernels.Constant) \
+                and isinstance(k.kernel2, transforms.Linear):
+            return k.kernel1, k.kernel2
+        return None
+
+    @property
+    def kernel_variance(self) -> JAXArray:
+        """Kernel variance (amplitude of a kernel shaped like the built-in Matern; else NaN)."""
+        parts = self._amplitude_and_transform
+        return jnp.nan if parts is None else parts[0].value
+
+    @property
+    def kernel_lengthscale(self) -> JAXArray:
+        """Scale of the linear input transform, i.e. inverse lengthscales (as written to the history),
+        of a kernel shaped like the built-in Matern; else NaN."""
+        parts = self._amplitude_and_transform
+        return jnp.full(len(self.active_dims), jnp.nan) if parts is None else parts[1].scale
+
+    @property
+    def kernel_context(self) -> KernelContext:
+        """Input features of the GP and their current normalization, for the kernel."""
+        dims = list(self.active_dims)
+        return KernelContext(
+            features=feature_names(dims, self._database.num_extra_features, self.derived_expressions),
+            x_shift=np.asarray(self._database.X_shift)[dims],
+            x_scale=np.asarray(self._database.X_scale)[dims],
+            n_train=int(self._database.size))
+
     @property
     def database(self):
         """The database holding the training data for the GP surrogate model."""
@@ -316,19 +337,26 @@ class GaussianProcessSurrogate:
             for i, l in enumerate(self.active_dims):
                 self.history[f'lengthscale_{l}'].append(self.kernel_lengthscale[i])
 
+            # All hyperparameters (raw values, e.g. logarithms), one column per entry;
+            # columns of parameters that appear later are filled with NaN before
+            n_rows = len(self.history['step'])
+            for key, value in _flat_params(self.params).items():
+                column = self.history.setdefault(key, [jnp.nan] * (n_rows - 1))
+                column.append(value)
+            for column in self.history.values():
+                if len(column) < n_rows:
+                    column.append(jnp.nan)
+
     def _print_opt_summary(self, params) -> None:
         """Print summary of optimization results."""
 
         msg = f"# Objective    : {self.objective:.5g}\n"
-
+        msg += f"# Kernel       : {self.kernel_spec.name}\n"
         msg += "# Hyperparam   : \n"
-        scale = [f'{s:.5f}' for s in params['log_scale']]
-        msg += f"# - Log scale  : {' '.join(scale)}\n"
-        msg += f"# - Log amp    : {params['log_amp']:.5f}\n"
-        msg += f"# - Log noise  : {jnp.log(self.obs_stddev**2):.5f}"
-
-        if not self.fix_noise:
-            msg += f"\n# - Log jitter : {params['log_jitter']:.5f}"
+        for name, value in params.items():
+            values = ' '.join(f'{v:.5f}' for v in jnp.atleast_1d(value))
+            msg += f"# - {name:11s}: {values}\n"
+        msg += f"# - log_noise  : {jnp.log(self.obs_stddev**2):.5f}"
 
         logger.info(msg)
 
@@ -339,7 +367,9 @@ class GaussianProcessSurrogate:
                  params: dict,
                  X: JAXArray,
                  yerr: float | JAXArray) -> GaussianProcess:
-        """Default GP build method.
+        """Build the GP: the kernel (built-in or from a kernel file) plus observation noise.
+
+        Without ``fix_noise``, a learned jitter (``params['log_jitter']``) is added to the noise.
 
         Parameters
         ----------
@@ -355,7 +385,26 @@ class GaussianProcessSurrogate:
         tinygp.GaussianProcess
             Single-output GP model.
         """
-        return self.func(params, X, yerr)
+        ctx = self._kernel_ctx if self._kernel_ctx is not None else self.kernel_context
+        kernel = self.kernel_spec.build(params, ctx)
+        diag = yerr**2
+        if not self.fix_noise:
+            diag = diag + jnp.exp(params['log_jitter'])
+        return GaussianProcess(kernel, X, diag=diag)
+
+    def _init_params(self) -> list[dict]:
+        """Starting values of the hyperparameters (one dict per start).
+
+        With ``warm_start``, the hyperparameters of the previous training are an additional start
+        (if they have the same structure).
+        """
+        starts = self.kernel_spec.init_params(self._kernel_ctx, self.Xtrain, self.Ytrain)
+        if not self.fix_noise:
+            starts = [{'log_jitter': jnp.log(1e-3), **s} for s in starts]
+        if self.kernel_spec.warm_start and self.params is not None \
+                and jax.tree_util.tree_structure(self.params) == jax.tree_util.tree_structure(starts[0]):
+            starts.append(self.params)
+        return starts
 
     def _train(self, reason: int = 0) -> None:
         """
@@ -387,9 +436,17 @@ class GaussianProcessSurrogate:
                 obj -= gp.log_probability(Yi)
             return obj
 
-        solver = jaxopt.ScipyMinimize(fun=loss_mo if self.has_multi_output else loss_so)
-        soln = solver.run(self.params_init, X=self.Xtrain, Y=self.Ytrain, yerr=self.Yerr)
+        # Normalization of the inputs at this training (the kernel may need physical units)
+        self._kernel_ctx = self.kernel_context
 
+        solver = jaxopt.ScipyMinimize(fun=loss_mo if self.has_multi_output else loss_so)
+        soln = None
+        for start in self._init_params():
+            trial = solver.run(start, X=self.Xtrain, Y=self.Ytrain, yerr=self.Yerr)
+            if soln is None or trial.state.fun_val < soln.state.fun_val:
+                soln = trial
+
+        self.params = soln.params
         self.gp = self.build_gp(soln.params, self.Xtrain, self.Yerr)
 
         self._objective = soln.state.fun_val
@@ -594,8 +651,8 @@ class GaussianProcessSurrogate:
             for i in sorted_indices:
                 Xnew = Xtest[i][None, :]
 
-                # Similarity between selected point and all requested training points
-                similarity_score = self.gp.kernel(Xnew, self.Xtrain_target) / self.kernel_variance
+                # Similarity (kernel correlation) between selected point and all requested training points
+                similarity_score = self._correlation(Xnew, self.Xtrain_target)
                 smax = similarity_score.max()
                 smin = similarity_score.min()
 
@@ -616,6 +673,16 @@ class GaussianProcessSurrogate:
         _Xnew = _Xtest[selected, :][None, :]
 
         return _Xnew
+
+    def _correlation(self, X1: JAXArray, X2: JAXArray) -> JAXArray:
+        """Kernel correlation k(x1, x2) / sqrt(k(x1, x1) k(x2, x2)) (1 for identical inputs).
+
+        For a stationary kernel, k(x, x) is the kernel variance; non-stationary kernels
+        (e.g. with an amplitude that depends on the input) need the normalization by both.
+        """
+        kernel = self.gp.kernel
+        diag1, diag2 = kernel(X1), kernel(X2)  # without a second argument: the diagonal
+        return kernel(X1, X2) / jnp.sqrt(diag1[:, None] * diag2[None, :])
 
     # ------------------------------------------------------------------
     # Main Predict/Active Loop
@@ -783,66 +850,14 @@ def _predict_single_output(gp: GaussianProcess,
     return Ytest, Yvar, alpha, noise
 
 
-# ----------------------------------------------------------------------
-# Utility kernel builders
-# ----------------------------------------------------------------------
-def multi_in_single_out(params: dict,
-                        X: JAXArray,
-                        yerr: float | JAXArray) -> GaussianProcess:
-    """
-    Build a single-output GP with anisotropic Matérn kernel.
-
-    Parameters
-    ----------
-    params : dict
-        Dictionary with kernel hyperparameters. Must contain:
-        - ``log_amp`` : logarithm of amplitude.
-        - ``log_scale`` : logarithm of length scale.
-    X : jax.Array
-        Input data.
-    yerr : float or jax.Array
-        Observation noise standard deviation.
-
-    Returns
-    -------
-    tinygp.GaussianProcess
-        Configured single-output GP model.
-    """
-    kernel = jnp.exp(params["log_amp"]) * transforms.Linear(
-        jnp.exp(-params["log_scale"]),
-        kernels.stationary.Matern32(distance=kernels.distance.L2Distance()),
-    )
-
-    return GaussianProcess(kernel, X, diag=yerr**2)
-
-
-def multi_in_single_out_jitter(params: dict,
-                               X: JAXArray,
-                               yerr: float | JAXArray) -> GaussianProcess:
-    """
-    Build a single-output GP with anisotropic Matérn kernel.
-
-    Parameters
-    ----------
-    params : dict
-        Dictionary with kernel hyperparameters. Must contain:
-        - ``log_amp`` : logarithm of amplitude.
-        - ``log_scale`` : logarithm of length scale.
-    X : jax.Array
-        Input data.
-    yerr : float or jax.Array
-        Observation noise standard deviation.
-
-    Returns
-    -------
-    tinygp.GaussianProcess
-        Configured single-output GP model.
-    """
-    kernel = jnp.exp(params["log_amp"]) * transforms.Linear(
-        jnp.exp(-params["log_scale"]),
-        kernels.stationary.Matern32(distance=kernels.distance.L2Distance()),
-    )
-
-    diag = yerr**2 + jnp.exp(params['log_jitter'])
-
-    return GaussianProcess(kernel, X, diag=diag)
+def _flat_params(params: dict | None) -> dict:
+    """Hyperparameters as history columns: ``param_<name>`` (scalars), ``param_<name>_<i>`` (arrays)."""
+    flat = {}
+    for name, value in (params or {}).items():
+        value = jnp.asarray(value)
+        if value.ndim == 0:
+            flat[f'param_{name}'] = value
+        else:
+            for i, v in enumerate(jnp.ravel(value)):
+                flat[f'param_{name}_{i}'] = v
+    return flat
