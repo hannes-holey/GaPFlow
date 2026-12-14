@@ -24,8 +24,9 @@
 import os
 import pytest
 
-from GaPFlow.md.moltemplate import _read_coords_from_lt
+from GaPFlow.md.moltemplate import _read_coords_from_lt, _get_mass_alkane, _count_atom_types_lt
 from GaPFlow.md.utils import _get_MPI_grid
+from GaPFlow.md.alkanes import write_alkane_lt
 
 
 @pytest.mark.parametrize("Na,size,max_cpu", [(1000, 2, 4),
@@ -44,7 +45,8 @@ def test_processors_grid(Na, size, max_cpu):
 
 @pytest.mark.parametrize("fname,expected", [('pentane.lt', 5),
                                             ('decane.lt', 10),
-                                            ('hexadecane.lt', 16)])
+                                            ('hexadecane.lt', 16),
+                                            ('squalane.lt', 30)])
 def test_coords_from_lt(fname, expected):
 
     fname_abspath = os.path.join(os.path.abspath(os.path.dirname(__file__)),
@@ -52,3 +54,24 @@ def test_coords_from_lt(fname, expected):
 
     coords = _read_coords_from_lt(fname_abspath)
     assert coords.shape == (expected, 3)
+
+
+@pytest.mark.parametrize("fname,counts", [('pentane.lt', {'CH3': 2, 'CH2': 3}),
+                                          ('hexadecane.lt', {'CH3': 2, 'CH2': 14}),
+                                          ('eicosane', {'CH3': 2, 'CH2': 18}),
+                                          ('squalane.lt', {'CH3': 8, 'CH2': 16, 'CH1': 6})])
+def test_atom_types_from_lt(fname, counts, tmp_path):
+
+    if fname.endswith('.lt'):
+        fname_abspath = os.path.join(os.path.abspath(os.path.dirname(__file__)),
+                                     '..', 'examples', 'lmp', 'mol', 'moltemplate_files', fname)
+    else:  # generated
+        fname_abspath = write_alkane_lt(fname, tmp_path)
+
+    assert _count_atom_types_lt(fname_abspath) == counts
+
+    mass, natoms = _get_mass_alkane(fname_abspath)
+    assert natoms == sum(counts.values())
+    # 1.08 g/mol per H in the TraPPE masses
+    nH = 3 * counts['CH3'] + 2 * counts['CH2'] + counts.get('CH1', 0)
+    assert mass == pytest.approx(12.0107 * natoms + 1.08 * nH)

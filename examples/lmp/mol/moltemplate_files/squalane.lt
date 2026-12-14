@@ -1,0 +1,70 @@
+# Squalane (C30H62), C24 backbone with 2-methyl, 6-methyl, 10-methyl, 15-methyl, 19-methyl, 23-methyl
+# TraPPE-UA, written by GaPFlow.md.alkanes (ideal geometry, all-trans chains)
+
+import "moltemplate_files/trappe1998.lt"
+
+squalane inherits TraPPE {
+    write("Data Atoms"){
+        $atom:C1    $mol:... @atom:CH3  0.0      -14.744800      -1.038232      -0.199223
+        $atom:C2    $mol:... @atom:CH1  0.0      -13.542235      -0.193116       0.260360
+        $atom:C3    $mol:... @atom:CH2  0.0      -12.200446      -0.829375      -0.147530
+        $atom:C4    $mol:... @atom:CH2  0.0      -10.965064      -0.020640       0.289939
+        $atom:C5    $mol:... @atom:CH2  0.0       -9.623275      -0.656899      -0.117951
+        $atom:C6    $mol:... @atom:CH1  0.0       -8.387893       0.151837       0.319519
+        $atom:C7    $mol:... @atom:CH2  0.0       -7.073266      -0.524817      -0.111173
+        $atom:C8    $mol:... @atom:CH2  0.0       -5.806574       0.246554       0.303650
+        $atom:C9    $mol:... @atom:CH2  0.0       -4.491947      -0.430100      -0.127042
+        $atom:C10   $mol:... @atom:CH1  0.0       -3.225254       0.341270       0.287782
+        $atom:C11   $mol:... @atom:CH2  0.0       -1.939392      -0.374953      -0.165187
+        $atom:C12   $mol:... @atom:CH2  0.0       -0.642931       0.358112       0.226484
+        $atom:C13   $mol:... @atom:CH2  0.0        0.642931      -0.358112      -0.226484
+        $atom:C14   $mol:... @atom:CH2  0.0        1.939392       0.374953       0.165187
+        $atom:C15   $mol:... @atom:CH1  0.0        3.225254      -0.341270      -0.287782
+        $atom:C16   $mol:... @atom:CH2  0.0        4.491947       0.430100       0.127042
+        $atom:C17   $mol:... @atom:CH2  0.0        5.806574      -0.246554      -0.303650
+        $atom:C18   $mol:... @atom:CH2  0.0        7.073266       0.524817       0.111173
+        $atom:C19   $mol:... @atom:CH1  0.0        8.387893      -0.151837      -0.319519
+        $atom:C20   $mol:... @atom:CH2  0.0        9.623275       0.656899       0.117951
+        $atom:C21   $mol:... @atom:CH2  0.0       10.965064       0.020640      -0.289939
+        $atom:C22   $mol:... @atom:CH2  0.0       12.200446       0.829375       0.147530
+        $atom:C23   $mol:... @atom:CH1  0.0       13.542235       0.193116      -0.260360
+        $atom:C24   $mol:... @atom:CH3  0.0       14.744800       1.038232       0.199223
+        $atom:C25   $mol:... @atom:CH3  0.0      -13.652825       1.269917      -0.207510
+        $atom:C26   $mol:... @atom:CH3  0.0       -8.462556       1.617275      -0.147939
+        $atom:C27   $mol:... @atom:CH3  0.0       -3.263932       1.808029      -0.179897
+        $atom:C28   $mol:... @atom:CH3  0.0        3.263932      -1.808029       0.179897
+        $atom:C29   $mol:... @atom:CH3  0.0        8.462556      -1.617275       0.147939
+        $atom:C30   $mol:... @atom:CH3  0.0       13.652825      -1.269917       0.207510
+    }
+    write("Data Bonds"){
+        $bond:b1    @bond:saturated  $atom:C1    $atom:C2
+        $bond:b2    @bond:saturated  $atom:C2    $atom:C3
+        $bond:b3    @bond:saturated  $atom:C3    $atom:C4
+        $bond:b4    @bond:saturated  $atom:C4    $atom:C5
+        $bond:b5    @bond:saturated  $atom:C5    $atom:C6
+        $bond:b6    @bond:saturated  $atom:C6    $atom:C7
+        $bond:b7    @bond:saturated  $atom:C7    $atom:C8
+        $bond:b8    @bond:saturated  $atom:C8    $atom:C9
+        $bond:b9    @bond:saturated  $atom:C9    $atom:C10
+        $bond:b10   @bond:saturated  $atom:C10   $atom:C11
+        $bond:b11   @bond:saturated  $atom:C11   $atom:C12
+        $bond:b12   @bond:saturated  $atom:C12   $atom:C13
+        $bond:b13   @bond:saturated  $atom:C13   $atom:C14
+        $bond:b14   @bond:saturated  $atom:C14   $atom:C15
+        $bond:b15   @bond:saturated  $atom:C15   $atom:C16
+        $bond:b16   @bond:saturated  $atom:C16   $atom:C17
+        $bond:b17   @bond:saturated  $atom:C17   $atom:C18
+        $bond:b18   @bond:saturated  $atom:C18   $atom:C19
+        $bond:b19   @bond:saturated  $atom:C19   $atom:C20
+        $bond:b20   @bond:saturated  $atom:C20   $atom:C21
+        $bond:b21   @bond:saturated  $atom:C21   $atom:C22
+        $bond:b22   @bond:saturated  $atom:C22   $atom:C23
+        $bond:b23   @bond:saturated  $atom:C23   $atom:C24
+        $bond:b24   @bond:saturated  $atom:C2    $atom:C25
+        $bond:b25   @bond:saturated  $atom:C6    $atom:C26
+        $bond:b26   @bond:saturated  $atom:C10   $atom:C27
+        $bond:b27   @bond:saturated  $atom:C15   $atom:C28
+        $bond:b28   @bond:saturated  $atom:C19   $atom:C29
+        $bond:b29   @bond:saturated  $atom:C23   $atom:C30
+    }
+}

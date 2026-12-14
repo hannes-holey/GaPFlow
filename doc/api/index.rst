@@ -43,6 +43,7 @@ Molecular dynamics
    LennardJones
    GoldAlkane
    moltemplate
+   alkanes
 
 Topography
 ----------

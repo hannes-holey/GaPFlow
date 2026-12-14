@@ -25,18 +25,24 @@
 from .base import MolecularDynamics
 from .utils import read_output_files, read_output_files_X, read_gap_stress, read_wall_outputs
 from .moltemplate import write_template, build_template
+from .alkanes import write_alkane_lt, resolve
 
 import numpy as np
 import os
 import shutil
+import tempfile
 import scipy.constants as sci
 from copy import deepcopy
 
 
 class GoldAlkane(MolecularDynamics):
-    """Run MD simulations with LAMMPS for n-alkanes confined between gold surfaces.
+    """Run MD simulations with LAMMPS for alkanes confined between gold surfaces.
 
-    Input files are build with the help of ASE and moltemplate.
+    Input files are build with the help of ASE and moltemplate. The molecule is
+    given by ``molecule`` in the ``md`` section. Its moltemplate file is either
+    ``topo`` (a path), or, if ``topo`` is omitted, generated as a TraPPE-UA alkane
+    from the name (see :mod:`GaPFlow.md.alkanes`), e.g. ``squalane`` or ``C24``.
+    Either way, the file is stored in each dataset under ``moltemplate_files``.
     """
 
     name = 'mol'
@@ -56,6 +62,9 @@ class GoldAlkane(MolecularDynamics):
         self.params = params
         self.num_worker = params['ncpu']
 
+        if params.get('topo') is None:
+            resolve(params['molecule'])  # fail early for unknown molecules
+
     def build_input_files(self, dataset, location, X):
         proto_ds_datapath = os.path.join(location, 'data')
 
@@ -72,11 +81,17 @@ class GoldAlkane(MolecularDynamics):
                                       )
                          )
 
-        dataset.put_item(self.params['topo'],
-                         os.path.join("moltemplate_files",
-                                      os.path.basename(self.params['topo'])
-                                      )
-                         )
+        if self.params.get('topo') is not None:
+            dataset.put_item(self.params['topo'],
+                             os.path.join("moltemplate_files",
+                                          os.path.basename(self.params['topo'])
+                                          )
+                             )
+        else:
+            # generate the molecule (TraPPE-UA alkane) from its name
+            with tempfile.TemporaryDirectory() as tmp:
+                dataset.put_item(write_alkane_lt(self.params['molecule'], tmp),
+                                 os.path.join("moltemplate_files", f"{self.params['molecule']}.lt"))
 
         for f in os.listdir(self.params["staticFiles"]):
             dataset.put_item(os.path.join(self.params["staticFiles"], f),

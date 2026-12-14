@@ -293,9 +293,9 @@ def _read_coords_from_lt(file, atom_style='full'):
     return coords
 
 
-def _get_num_fluid_molecules(name, volume, density):
+def _get_num_fluid_molecules(file, volume, density):
 
-    mFluid, nC_per_mol = _get_mass_alkane(name)
+    mFluid, nC_per_mol = _get_mass_alkane(file)
     Nf = round(density * volume / mFluid)
 
     return Nf, Nf * nC_per_mol
@@ -339,10 +339,8 @@ def config_fluid(file, Lx, Ly, H, density, buffer=25.):
         Lateral box size too small for molecule
     """
 
-    name = file.split(os.sep)[-1].split('.')[0]
-
     volume = Lx * Ly * H
-    num_fluid_mol, num_fluid_atoms = _get_num_fluid_molecules(name, volume, density)
+    num_fluid_mol, num_fluid_atoms = _get_num_fluid_molecules(file, volume, density)
 
     coords = _read_coords_from_lt(file)
     lx, ly, lz = coords.max(0) - coords.min(0)
@@ -367,13 +365,49 @@ def config_fluid(file, Lx, Ly, H, density, buffer=25.):
     return (nxf, nyf, nzf), num_fluid_mol, num_fluid_atoms, initial_gap
 
 
-def _get_mass_alkane(name):
+# TraPPE-UA pseudo atoms: mass (g/mol) and LJ sigma (A), as in trappe1998.lt
+_TRAPPE_UA = {'CH1': (13.0907, 4.68),
+              'CH2': (14.1707, 3.95),
+              'CH3': (15.2507, 3.75),
+              'CH4': (16.3307, 3.73)}
+
+
+def _count_atom_types_lt(file):
+    """Count the pseudo atoms of each type of a single molecule in an lt file.
+
+    Parameters
+    ----------
+    file : str
+        Molecule topography filename
+
+    Returns
+    -------
+    dict
+        Number of atoms per type, e.g. {'CH3': 2, 'CH2': 3}
+    """
+
+    counts = {}
+    with open(file, 'r') as f:
+        for lines in f.readlines():
+            line = lines.split()
+            if len(line) > 2 and line[0].startswith('$atom:'):
+                atom_type = line[2].split('/')[-1].removeprefix('@atom:')
+                counts[atom_type] = counts.get(atom_type, 0) + 1
+
+    unknown = set(counts) - set(_TRAPPE_UA)
+    if unknown:
+        raise RuntimeError(f"Unknown atom types {unknown} in {file}, known: {list(_TRAPPE_UA)}")
+
+    return counts
+
+
+def _get_mass_alkane(file):
     """Get molar mass of an alkane molecule.
 
     Parameters
     ----------
-    name : str
-        Name of the molecule
+    file : str
+        Molecule topography filename
 
     Returns
     -------
@@ -383,42 +417,18 @@ def _get_mass_alkane(name):
         Number of pseudo (C) atoms
     """
 
-    molecules = {'pentane': [3, 2, 0],
-                 'decane': [8, 2, 0],
-                 'hexadecane': [14, 2, 0], }
+    counts = _count_atom_types_lt(file)
+    mass = sum(n * _TRAPPE_UA[t][0] for t, n in counts.items())
 
-    assert name in molecules.keys()
-
-    nCH2, nCH3, nCH4 = molecules[name]
-
-    # United Atom pseudo particles
-    mCH2 = 14.1707
-    mCH3 = 15.2507
-    mCH4 = 16.3307
-
-    return nCH2 * mCH2 + nCH3 * mCH3 + nCH4 * mCH4, np.sum(molecules[name])
+    return mass, sum(counts.values())
 
 
-def _get_effective_params_alkane(name):
+def _get_effective_params_alkane(file):
+    """Number-averaged LJ sigma of the pseudo atoms of an alkane molecule."""
 
-    molecules = {'pentane': [3, 2, 0],
-                 'decane': [8, 2, 0],
-                 'hexadecane': [14, 2, 0], }
+    counts = _count_atom_types_lt(file)
 
-    assert name in molecules.keys()
-
-    nCH2, nCH3, nCH4 = molecules[name]
-
-    n = nCH2 + nCH3 + nCH4
-
-    # United Atom pseudo particles
-    sigCH2 = 3.95
-    sigCH3 = 3.75
-    sigCH4 = 3.72
-
-    sig = (nCH2 * sigCH2 + nCH3 * sigCH3 + nCH4 * sigCH4) / n
-
-    return sig
+    return sum(n * _TRAPPE_UA[t][1] for t, n in counts.items()) / sum(counts.values())
 
 
 def write_fluid(name, Nf, mol_grid, slab_size, gap, buffer=25.):
@@ -479,21 +489,26 @@ def write_mixing():
     variable    eps_CH2 equal 0.091411522
     variable    eps_CH3 equal 0.194746286
     variable    eps_CH4 equal 0.294106636
+    variable    eps_CH1 equal 0.019872070
     variable    sig_CH2 equal 3.95
     variable    sig_CH3 equal 3.75
     variable    sig_CH4 equal 3.73
+    variable    sig_CH1 equal 4.68
 
     variable    eps_CH2_Au equal sqrt(v_eps_CH2*v_eps_Au)
     variable    eps_CH3_Au equal sqrt(v_eps_CH3*v_eps_Au)
     variable    eps_CH4_Au equal sqrt(v_eps_CH4*v_eps_Au)
+    variable    eps_CH1_Au equal sqrt(v_eps_CH1*v_eps_Au)
     variable    sig_CH2_Au equal (v_sig_CH2+v_sig_Au)/2.
     variable    sig_CH3_Au equal (v_sig_CH3+v_sig_Au)/2.
     variable    sig_CH4_Au equal (v_sig_CH4+v_sig_Au)/2.
+    variable    sig_CH1_Au equal (v_sig_CH1+v_sig_Au)/2.
 
     # Mixed interactions
     pair_coeff @atom:solid/au @atom:TraPPE/CH2 lj/cut \$\{eps_CH2_Au\} \$\{sig_CH2_Au\}
     pair_coeff @atom:solid/au @atom:TraPPE/CH3 lj/cut \$\{eps_CH3_Au\} \$\{sig_CH3_Au\}
     pair_coeff @atom:solid/au @atom:TraPPE/CH4 lj/cut \$\{eps_CH4_Au\} \$\{sig_CH4_Au\}
+    pair_coeff @atom:solid/au @atom:TraPPE/CH1 lj/cut \$\{eps_CH1_Au\} \$\{sig_CH1_Au\}
 
 """
 
@@ -506,7 +521,7 @@ def write_settings(args):
 
     # effective wall fluid distance, hardcoded for TraPPE / gold
     name = args.get('molecule')
-    sigM = _get_effective_params_alkane(name)
+    sigM = _get_effective_params_alkane(os.path.join('moltemplate_files', f'{name}.lt'))
     sigAu = 2.63
     offset = (sigM + sigAu) / 2.
 

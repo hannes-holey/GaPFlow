@@ -3,36 +3,54 @@
 # represented by a single atom.  Forces between "atoms" are taken from the 
 # TraPPE force-field. (J Phys Chem B, 1998, volume 102, pp.2569-2577)
 
+# Extended for methyl-branched alkanes (e.g. squalane) with the CH pseudo-atom (here CH1)
+# and the bending/torsion types around it, TraPPE-UA (Martin & Siepmann, J Phys Chem B 1999,
+# volume 103, pp. 4508-4517); values as listed on http://trappe.oit.umn.edu
+# (kB = 0.0019872070 kcal/mol/K as in the 1998 parameters; OPLS K_i = 2 c_i).
+
 TraPPE {
 
   write_once("Data Masses") {
     @atom:CH2 14.1707
     @atom:CH3 15.2507
     @atom:CH4 16.3307
+    @atom:CH1 13.0907
   }
 
   write_once("Data Angles By Type") {
-    @angle:backbone @atom:CH? @atom:CH? @atom:CH? @bond:saturated @bond:saturated
+    # CHx-(CH2)-CHy: 114 deg, CHx-(CH1)-CHy: 112 deg
+    @angle:backbone @atom:CH? @atom:CH2 @atom:CH? @bond:saturated @bond:saturated
+    @angle:branch   @atom:CH? @atom:CH1 @atom:CH? @bond:saturated @bond:saturated
   }
 
   write_once("Data Dihedrals By Type") {
-    @dihedral:backbone @atom:CH? @atom:CH? @atom:CH? @atom:CH? @bond:saturated @bond:saturated @bond:saturated
+    # by central bond: CH2-CH2, CH2-CH1 (either order) and CH1-CH1
+    @dihedral:backbone @atom:CH? @atom:CH2 @atom:CH2 @atom:CH? @bond:saturated @bond:saturated @bond:saturated
+    @dihedral:branch   @atom:CH? @atom:CH2 @atom:CH1 @atom:CH? @bond:saturated @bond:saturated @bond:saturated
+    @dihedral:branch   @atom:CH? @atom:CH1 @atom:CH2 @atom:CH? @bond:saturated @bond:saturated @bond:saturated
+    @dihedral:branch   @atom:CH? @atom:CH1 @atom:CH1 @atom:CH? @bond:saturated @bond:saturated @bond:saturated
   }
 
   write_once("In Settings") {
     pair_coeff @atom:CH2 @atom:CH2 lj/cut   0.091411522 3.95
     pair_coeff @atom:CH3 @atom:CH3 lj/cut   0.194746286 3.75
     pair_coeff @atom:CH4 @atom:CH4 lj/cut   0.294106636 3.73
+    pair_coeff @atom:CH1 @atom:CH1 lj/cut   0.019872070 4.68
     bond_coeff   @bond:saturated   harmonic  120.0      1.54
     angle_coeff  @angle:backbone   harmonic  62.0022    114
+    angle_coeff  @angle:branch     harmonic  62.0022    112
     dihedral_coeff @dihedral:backbone opls 1.411036 -0.271016 3.145034 0.0
+    # TraPPE lists c0/kB = -251.06 K for the branch torsion; dihedral_style opls has no
+    # constant term (its 4th coefficient multiplies cos(4 phi)), so c0 is dropped. It only
+    # shifts the potential energy, not forces or stresses.
+    dihedral_coeff @dihedral:branch   opls 1.703951 -0.444538 1.753790 0.0
   }
 
   # Optional: Create a group corresponding to atoms used by the TraPPE force-
   #           field.  (This is useful if you mix force-fields together.)
 
   write_once("In Settings") {
-    group TraPPE type @atom:CH2 @atom:CH3 @atom:CH4
+    group TraPPE type @atom:CH2 @atom:CH3 @atom:CH4 @atom:CH1
   }
 
 #  write_once("In Init") {

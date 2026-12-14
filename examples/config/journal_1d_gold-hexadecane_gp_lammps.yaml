@@ -57,7 +57,7 @@ md:
     wall: eam
     molecule: hexadecane
     fftemplate: lmp/mol/moltemplate_files/trappe1998.lt
-    topo: lmp/mol/moltemplate_files/hexadecane.lt
+    topo: lmp/mol/moltemplate_files/hexadecane.lt  # omit to generate from molecule (TraPPE-UA)
     staticFiles: lmp/mol/static
     nx: 30
     nz: 3

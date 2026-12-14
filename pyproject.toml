@@ -70,6 +70,7 @@ gpf_plot_frames="GaPFlow.cli:plot_frames.main"
 gpf_animate1d="GaPFlow.cli:animate1d.main"
 gpf_animate2d="GaPFlow.cli:animate2d.main"
 gpf_migrate_readme="GaPFlow.cli:migrate_readme.main"
+gpf_alkane_lt="GaPFlow.md.alkanes:main"
 
 [project.urls]
 Source = "https://github.com/hannes-holey/gapflow"
