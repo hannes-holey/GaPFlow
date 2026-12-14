@@ -44,6 +44,8 @@
       ~BulkStress.has_multi_output
       ~BulkStress.height
       ~BulkStress.height_and_slopes
+      ~BulkStress.kernel_config
+      ~BulkStress.kernel_context
       ~BulkStress.kernel_lengthscale
       ~BulkStress.kernel_variance
       ~BulkStress.last_fit_train_size
@@ -69,7 +71,6 @@
       ~BulkStress.similarity_check
       ~BulkStress.allowed_skips
       ~BulkStress.pause_on_high_residual
-      ~BulkStress.params_init
       ~BulkStress.noise
       ~BulkStress.prop
       ~BulkStress.geo

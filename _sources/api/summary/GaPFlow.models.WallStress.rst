@@ -46,6 +46,8 @@
       ~WallStress.has_multi_output
       ~WallStress.height
       ~WallStress.height_and_slopes
+      ~WallStress.kernel_config
+      ~WallStress.kernel_context
       ~WallStress.kernel_lengthscale
       ~WallStress.kernel_variance
       ~WallStress.last_fit_train_size
@@ -73,7 +75,6 @@
       ~WallStress.similarity_check
       ~WallStress.allowed_skips
       ~WallStress.pause_on_high_residual
-      ~WallStress.params_init
       ~WallStress.noise
       ~WallStress.prop
       ~WallStress.geo

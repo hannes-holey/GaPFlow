@@ -41,6 +41,8 @@
       ~GaussianProcessSurrogate.has_multi_output
       ~GaussianProcessSurrogate.height
       ~GaussianProcessSurrogate.height_and_slopes
+      ~GaussianProcessSurrogate.kernel_config
+      ~GaussianProcessSurrogate.kernel_context
       ~GaussianProcessSurrogate.kernel_lengthscale
       ~GaussianProcessSurrogate.kernel_variance
       ~GaussianProcessSurrogate.last_fit_train_size
@@ -64,7 +66,6 @@
       ~GaussianProcessSurrogate.similarity_check
       ~GaussianProcessSurrogate.allowed_skips
       ~GaussianProcessSurrogate.pause_on_high_residual
-      ~GaussianProcessSurrogate.params_init
       ~GaussianProcessSurrogate.noise
       ~GaussianProcessSurrogate.prop
       ~GaussianProcessSurrogate.geo

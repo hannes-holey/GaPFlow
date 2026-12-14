@@ -52,7 +52,7 @@
     <link rel="prev" title="GaPFlow.models.Pressure" href="GaPFlow.models.Pressure.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="1.2.1.dev11" />
+  <meta name="docsearch:version" content="1.3.1.dev3" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -410,6 +410,8 @@
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.models.BulkStress.height_and_slopes"><code class="docutils literal notranslate"><span class="pre">BulkStress.height_and_slopes</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.models.BulkStress.init_database"><code class="docutils literal notranslate"><span class="pre">BulkStress.init_database()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.models.BulkStress.is_gp_model"><code class="docutils literal notranslate"><span class="pre">BulkStress.is_gp_model</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.models.BulkStress.kernel_config"><code class="docutils literal notranslate"><span class="pre">BulkStress.kernel_config</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.models.BulkStress.kernel_context"><code class="docutils literal notranslate"><span class="pre">BulkStress.kernel_context</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.models.BulkStress.kernel_lengthscale"><code class="docutils literal notranslate"><span class="pre">BulkStress.kernel_lengthscale</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.models.BulkStress.kernel_variance"><code class="docutils literal notranslate"><span class="pre">BulkStress.kernel_variance</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.models.BulkStress.last_fit_train_size"><code class="docutils literal notranslate"><span class="pre">BulkStress.last_fit_train_size</span></code></a></li>
@@ -418,7 +420,6 @@
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.models.BulkStress.noise"><code class="docutils literal notranslate"><span class="pre">BulkStress.noise</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.models.BulkStress.objective"><code class="docutils literal notranslate"><span class="pre">BulkStress.objective</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.models.BulkStress.obs_stddev"><code class="docutils literal notranslate"><span class="pre">BulkStress.obs_stddev</span></code></a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.models.BulkStress.params_init"><code class="docutils literal notranslate"><span class="pre">BulkStress.params_init</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.models.BulkStress.pause_on_high_residual"><code class="docutils literal notranslate"><span class="pre">BulkStress.pause_on_high_residual</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.models.BulkStress.pause_steps"><code class="docutils literal notranslate"><span class="pre">BulkStress.pause_steps</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.models.BulkStress.predict"><code class="docutils literal notranslate"><span class="pre">BulkStress.predict()</span></code></a></li>
@@ -480,7 +481,7 @@
 <td><p>Constructor</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.models.BulkStress.build_gp" title="GaPFlow.models.BulkStress.build_gp"><code class="xref py py-obj docutils literal notranslate"><span class="pre">build_gp</span></code></a>(params, X, yerr)</p></td>
-<td><p>Default GP build method.</p></td>
+<td><p>Build the GP: the kernel (built-in or from a kernel file) plus observation noise.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.models.BulkStress.init_database" title="GaPFlow.models.BulkStress.init_database"><code class="xref py py-obj docutils literal notranslate"><span class="pre">init_database</span></code></a>(dim)</p></td>
 <td><p>Triggers the first database initialization.</p></td>
@@ -548,11 +549,17 @@
 <tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.models.BulkStress.height_and_slopes" title="GaPFlow.models.BulkStress.height_and_slopes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">height_and_slopes</span></code></a></p></td>
 <td><p>Return the topography (height and gradients).</p></td>
 </tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.models.BulkStress.kernel_config" title="GaPFlow.models.BulkStress.kernel_config"><code class="xref py py-obj docutils literal notranslate"><span class="pre">kernel_config</span></code></a></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.models.BulkStress.kernel_context" title="GaPFlow.models.BulkStress.kernel_context"><code class="xref py py-obj docutils literal notranslate"><span class="pre">kernel_context</span></code></a></p></td>
+<td><p>Input features of the GP and their current normalization, for the kernel.</p></td>
+</tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.models.BulkStress.kernel_lengthscale" title="GaPFlow.models.BulkStress.kernel_lengthscale"><code class="xref py py-obj docutils literal notranslate"><span class="pre">kernel_lengthscale</span></code></a></p></td>
-<td><p>Kernel lengthscale(s).</p></td>
+<td><p>Scale of the linear input transform, i.e. inverse lengthscales (as written to the history), of a kernel shaped like the built-in Matern; else NaN.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.models.BulkStress.kernel_variance" title="GaPFlow.models.BulkStress.kernel_variance"><code class="xref py py-obj docutils literal notranslate"><span class="pre">kernel_variance</span></code></a></p></td>
-<td><p>Kernel variance.</p></td>
+<td><p>Kernel variance (amplitude of a kernel shaped like the built-in Matern; else NaN).</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.models.BulkStress.last_fit_train_size" title="GaPFlow.models.BulkStress.last_fit_train_size"><code class="xref py py-obj docutils literal notranslate"><span class="pre">last_fit_train_size</span></code></a></p></td>
 <td><p>Size of the training database at the last fit.</p></td>
@@ -623,19 +630,16 @@
 <tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.models.BulkStress.pause_on_high_residual" title="GaPFlow.models.BulkStress.pause_on_high_residual"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pause_on_high_residual</span></code></a></p></td>
 <td><p></p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.models.BulkStress.params_init" title="GaPFlow.models.BulkStress.params_init"><code class="xref py py-obj docutils literal notranslate"><span class="pre">params_init</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.models.BulkStress.noise" title="GaPFlow.models.BulkStress.noise"><code class="xref py py-obj docutils literal notranslate"><span class="pre">noise</span></code></a></p></td>
 <td><p></p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.models.BulkStress.noise" title="GaPFlow.models.BulkStress.noise"><code class="xref py py-obj docutils literal notranslate"><span class="pre">noise</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.models.BulkStress.prop" title="GaPFlow.models.BulkStress.prop"><code class="xref py py-obj docutils literal notranslate"><span class="pre">prop</span></code></a></p></td>
 <td><p></p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.models.BulkStress.prop" title="GaPFlow.models.BulkStress.prop"><code class="xref py py-obj docutils literal notranslate"><span class="pre">prop</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.models.BulkStress.geo" title="GaPFlow.models.BulkStress.geo"><code class="xref py py-obj docutils literal notranslate"><span class="pre">geo</span></code></a></p></td>
 <td><p></p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.models.BulkStress.geo" title="GaPFlow.models.BulkStress.geo"><code class="xref py py-obj docutils literal notranslate"><span class="pre">geo</span></code></a></p></td>
-<td><p></p></td>
-</tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.models.BulkStress.derived_expressions" title="GaPFlow.models.BulkStress.derived_expressions"><code class="xref py py-obj docutils literal notranslate"><span class="pre">derived_expressions</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.models.BulkStress.derived_expressions" title="GaPFlow.models.BulkStress.derived_expressions"><code class="xref py py-obj docutils literal notranslate"><span class="pre">derived_expressions</span></code></a></p></td>
 <td><p></p></td>
 </tr>
 </tbody>
@@ -711,7 +715,8 @@
 <dl class="py method">
 <dt class="sig sig-object py" id="GaPFlow.models.BulkStress.build_gp">
 <span class="sig-name descname"><span class="pre">build_gp</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">params</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">X</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Array</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">yerr</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Array</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">GaussianProcess</span></span></span><a class="headerlink" href="#GaPFlow.models.BulkStress.build_gp" title="Link to this definition">#</a></dt>
-<dd><p>Default GP build method.</p>
+<dd><p>Build the GP: the kernel (built-in or from a kernel file) plus observation noise.</p>
+<p>Without <code class="docutils literal notranslate"><span class="pre">fix_noise</span></code>, a learned jitter (<code class="docutils literal notranslate"><span class="pre">params['log_jitter']</span></code>) is added to the noise.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -813,16 +818,28 @@
 <span class="sig-name descname"><span class="pre">is_gp_model</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></span><a class="headerlink" href="#GaPFlow.models.BulkStress.is_gp_model" title="Link to this definition">#</a></dt>
 <dd></dd></dl>
 
+<dl class="py attribute">
+<dt class="sig sig-object py" id="GaPFlow.models.BulkStress.kernel_config">
+<span class="sig-name descname"><span class="pre">kernel_config</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#GaPFlow.models.BulkStress.kernel_config" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="GaPFlow.models.BulkStress.kernel_context">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">kernel_context</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">KernelContext</span></span><a class="headerlink" href="#GaPFlow.models.BulkStress.kernel_context" title="Link to this definition">#</a></dt>
+<dd><p>Input features of the GP and their current normalization, for the kernel.</p>
+</dd></dl>
+
 <dl class="py property">
 <dt class="sig sig-object py" id="GaPFlow.models.BulkStress.kernel_lengthscale">
-<span class="property"><span class="k"><span class="pre">abstract</span></span><span class="w"> </span><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">kernel_lengthscale</span></span><a class="headerlink" href="#GaPFlow.models.BulkStress.kernel_lengthscale" title="Link to this definition">#</a></dt>
-<dd><p>Kernel lengthscale(s).</p>
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">kernel_lengthscale</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Array</span></span><a class="headerlink" href="#GaPFlow.models.BulkStress.kernel_lengthscale" title="Link to this definition">#</a></dt>
+<dd><p>Scale of the linear input transform, i.e. inverse lengthscales (as written to the history),
+of a kernel shaped like the built-in Matern; else NaN.</p>
 </dd></dl>
 
 <dl class="py property">
 <dt class="sig sig-object py" id="GaPFlow.models.BulkStress.kernel_variance">
-<span class="property"><span class="k"><span class="pre">abstract</span></span><span class="w"> </span><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">kernel_variance</span></span><a class="headerlink" href="#GaPFlow.models.BulkStress.kernel_variance" title="Link to this definition">#</a></dt>
-<dd><p>Kernel variance.</p>
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">kernel_variance</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Array</span></span><a class="headerlink" href="#GaPFlow.models.BulkStress.kernel_variance" title="Link to this definition">#</a></dt>
+<dd><p>Kernel variance (amplitude of a kernel shaped like the built-in Matern; else NaN).</p>
 </dd></dl>
 
 <dl class="py property">
@@ -857,11 +874,6 @@
 <span class="property"><span class="k"><span class="pre">abstract</span></span><span class="w"> </span><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">obs_stddev</span></span><a class="headerlink" href="#GaPFlow.models.BulkStress.obs_stddev" title="Link to this definition">#</a></dt>
 <dd><p>Observation noise standard deviation.</p>
 </dd></dl>
-
-<dl class="py attribute">
-<dt class="sig sig-object py" id="GaPFlow.models.BulkStress.params_init">
-<span class="sig-name descname"><span class="pre">params_init</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span></span><a class="headerlink" href="#GaPFlow.models.BulkStress.params_init" title="Link to this definition">#</a></dt>
-<dd></dd></dl>
 
 <dl class="py attribute">
 <dt class="sig sig-object py" id="GaPFlow.models.BulkStress.pause_on_high_residual">
@@ -1046,6 +1058,8 @@
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.models.BulkStress.height_and_slopes"><code class="docutils literal notranslate"><span class="pre">BulkStress.height_and_slopes</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.models.BulkStress.init_database"><code class="docutils literal notranslate"><span class="pre">BulkStress.init_database()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.models.BulkStress.is_gp_model"><code class="docutils literal notranslate"><span class="pre">BulkStress.is_gp_model</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.models.BulkStress.kernel_config"><code class="docutils literal notranslate"><span class="pre">BulkStress.kernel_config</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.models.BulkStress.kernel_context"><code class="docutils literal notranslate"><span class="pre">BulkStress.kernel_context</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.models.BulkStress.kernel_lengthscale"><code class="docutils literal notranslate"><span class="pre">BulkStress.kernel_lengthscale</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.models.BulkStress.kernel_variance"><code class="docutils literal notranslate"><span class="pre">BulkStress.kernel_variance</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.models.BulkStress.last_fit_train_size"><code class="docutils literal notranslate"><span class="pre">BulkStress.last_fit_train_size</span></code></a></li>
@@ -1054,7 +1068,6 @@
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.models.BulkStress.noise"><code class="docutils literal notranslate"><span class="pre">BulkStress.noise</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.models.BulkStress.objective"><code class="docutils literal notranslate"><span class="pre">BulkStress.objective</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.models.BulkStress.obs_stddev"><code class="docutils literal notranslate"><span class="pre">BulkStress.obs_stddev</span></code></a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.models.BulkStress.params_init"><code class="docutils literal notranslate"><span class="pre">BulkStress.params_init</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.models.BulkStress.pause_on_high_residual"><code class="docutils literal notranslate"><span class="pre">BulkStress.pause_on_high_residual</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.models.BulkStress.pause_steps"><code class="docutils literal notranslate"><span class="pre">BulkStress.pause_steps</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.models.BulkStress.predict"><code class="docutils literal notranslate"><span class="pre">BulkStress.predict()</span></code></a></li>

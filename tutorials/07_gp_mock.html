@@ -54,7 +54,7 @@
     <link rel="prev" title="6. Lubrication (2D)" href="06_lubrication_2d.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="1.2.1.dev11" />
+  <meta name="docsearch:version" content="1.3.1.dev3" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -534,6 +534,7 @@ As in the previous example, we start with the <em>YAML</em> input file:</p>
     - atol_reduction_factor  : 0.5
     - tol_rmid               : 1e-06
     - tol_alpha              : 2.0
+    - kernel                 : {'file': None, 'options': {}, 'warm_start': False}
     - active_dims            : [0, 3]
   - shear:
     - obs_stddev             : 1.0
@@ -550,6 +551,7 @@ As in the previous example, we start with the <em>YAML</em> input file:</p>
     - atol_reduction_factor  : 0.5
     - tol_rmid               : 1e-06
     - tol_alpha              : 2.0
+    - kernel                 : {'file': None, 'options': {}, 'warm_start': False}
     - active_dims_x          : [0, 1, 3]
     - active_dims_y          : [0, 2, 3]
 - db:
@@ -565,7 +567,7 @@ As in the previous example, we start with the <em>YAML</em> input file:</p>
 *                  PROBLEM SETUP COMPLETED                  *
 *************************************************************
                                                             
-   Writing output into: data/2026-12-10_150907_journal_gp
+   Writing output into: data/2026-12-14_152821_journal_gp
 </pre></div>
 </div>
 </div>
@@ -654,12 +656,12 @@ The gap-averaged viscous stress components (<code class="docutils literal notran
 </div>
 </div>
 <div class="cell_output docutils container">
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>&lt;GaPFlow.db.Database object at 0x75b1a50b06e0&gt;
-&lt;GaPFlow.db.Database object at 0x75b1a50b06e0&gt;
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>&lt;GaPFlow.db.Database object at 0x76bb56328980&gt;
+&lt;GaPFlow.db.Database object at 0x76bb56328980&gt;
 0
 []
 []
-data/2026-12-10_150907_journal_gp/train
+data/2026-12-14_152821_journal_gp/train
 </pre></div>
 </div>
 </div>
@@ -677,7 +679,7 @@ Usually, this is done automatically when we call <code class="docutils literal n
 </div>
 <div class="cell_output docutils container">
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>Database contains less than 5 MD runs.
-Generate new training data in data/2026-12-10_150907_journal_gp/train
+Generate new training data in data/2026-12-14_152821_journal_gp/train
 ========================================================================================================================
 Running MD simulation
 ---
@@ -689,7 +691,7 @@ Running MD simulation
  |_|  |_|\___/ \____|_|\_\
 ---
 Target input 1: +8.777e+02    (ρ)
-Target input 2: +4.209e+01    (jx)
+Target input 2: +4.919e+01    (jx)
 Target input 3: +0.000e+00    (jy)
 Target input 4: +1.627e-06    (h)
 Target input 5: -6.997e-03    (∂h/∂x)
@@ -698,13 +700,13 @@ Target input 7: +1.000e-01    (U)
 Target input 8: +0.000e+00    (V)
 ---
 View log:
-/home/runner/work/GaPFlow/GaPFlow/doc/tutorials/data/2026-12-10_150907_journal_gp/train/20261210_150908_mock-001/data/log.lammps
+/home/runner/work/GaPFlow/GaPFlow/doc/tutorials/data/2026-12-14_152821_journal_gp/train/20261214_152822_mock-001/data/log.lammps
 ---
 ---
 MD run completed (walltime: 0:00:00)
 ---
 Measured input 1: +8.777e+02 (+0.0%)   (ρ)
-Measured input 2: +4.209e+01 (+0.0%)   (jx)
+Measured input 2: +4.919e+01 (+0.0%)   (jx)
 Measured input 3: +0.000e+00 (----%)   (jy)
 Measured input 4: +1.627e-06 (+0.0%)   (h)
 Measured input 5: -6.997e-03 (+0.0%)   (∂h/∂x)
@@ -712,21 +714,21 @@ Measured input 6: +0.000e+00 (----%)   (∂h/∂y)
 Measured input 7: +1.000e-01 (+0.0%)   (U)
 Measured input 8: +0.000e+00 (----%)   (V)
 ---
-Measured output  1: -1.050e+04 ±1.000e+02  (p)
+Measured output  1: +1.043e+05 ±1.000e+02  (p)
 Measured output  2: -6.199e-01 ±0.000e+00  (τ(xx|bot))
 Measured output  3: -6.199e-01 ±0.000e+00  (τ(yy|bot))
 Measured output  4: -6.199e-01 ±0.000e+00  (τ(zz|bot))
 Measured output  5: -6.199e-01 ±1.000e+00  (τ(yz|bot))
-Measured output  6: -5.480e+03 ±1.000e+00  (τ(xz|bot))
+Measured output  6: -3.111e+03 ±1.000e+00  (τ(xz|bot))
 Measured output  7: -6.199e-01 ±0.000e+00  (τ(xy|bot))
-Measured output  8: -4.180e+01 ±0.000e+00  (τ(xx|top))
-Measured output  9: +1.814e+01 ±0.000e+00  (τ(yy|top))
-Measured output 10: +1.814e+01 ±0.000e+00  (τ(zz|top))
+Measured output  8: -6.390e+01 ±0.000e+00  (τ(xx|top))
+Measured output  9: +2.919e+01 ±0.000e+00  (τ(yy|top))
+Measured output 10: +2.919e+01 ±0.000e+00  (τ(zz|top))
 Measured output 11: -1.839e+00 ±1.000e+00  (τ(yz|top))
-Measured output 12: -4.285e+03 ±1.000e+00  (τ(xz|top))
+Measured output 12: -6.654e+03 ±1.000e+00  (τ(xz|top))
 Measured output 13: -1.839e+00 ±0.000e+00  (τ(xy|top))
-Measured lateral : -1.050e+04 ±1.000e+02  (p(xx|gap))
-Measured lateral : -1.050e+04 ±1.000e+02  (p(yy|gap))
+Measured lateral : +1.043e+05 ±1.000e+02  (p(xx|gap))
+Measured lateral : +1.043e+05 ±1.000e+02  (p(yy|gap))
 ========================================================================================================================
 ========================================================================================================================
 Running MD simulation
@@ -739,7 +741,7 @@ Running MD simulation
  |_|  |_|\___/ \____|_|\_\
 ---
 Target input 1: +8.777e+02    (ρ)
-Target input 2: +6.171e+01    (jx)
+Target input 2: +4.644e+01    (jx)
 Target input 3: +0.000e+00    (jy)
 Target input 4: +1.902e-06    (h)
 Target input 5: +6.722e-03    (∂h/∂x)
@@ -748,13 +750,13 @@ Target input 7: +1.000e-01    (U)
 Target input 8: +0.000e+00    (V)
 ---
 View log:
-/home/runner/work/GaPFlow/GaPFlow/doc/tutorials/data/2026-12-10_150907_journal_gp/train/20261210_150909_mock-002/data/log.lammps
+/home/runner/work/GaPFlow/GaPFlow/doc/tutorials/data/2026-12-14_152821_journal_gp/train/20261214_152824_mock-002/data/log.lammps
 ---
 ---
 MD run completed (walltime: 0:00:00)
 ---
 Measured input 1: +8.777e+02 (+0.0%)   (ρ)
-Measured input 2: +6.171e+01 (+0.0%)   (jx)
+Measured input 2: +4.644e+01 (+0.0%)   (jx)
 Measured input 3: +0.000e+00 (----%)   (jy)
 Measured input 4: +1.902e-06 (+0.0%)   (h)
 Measured input 5: +6.722e-03 (+0.0%)   (∂h/∂x)
@@ -762,21 +764,21 @@ Measured input 6: +0.000e+00 (----%)   (∂h/∂y)
 Measured input 7: +1.000e-01 (+0.0%)   (U)
 Measured input 8: +0.000e+00 (----%)   (V)
 ---
-Measured output  1: +1.258e+05 ±1.000e+02  (p)
+Measured output  1: -1.995e+04 ±1.000e+02  (p)
 Measured output  2: -6.199e-01 ±0.000e+00  (τ(xx|bot))
 Measured output  3: -6.199e-01 ±0.000e+00  (τ(yy|bot))
 Measured output  4: -6.199e-01 ±0.000e+00  (τ(zz|bot))
 Measured output  5: -6.199e-01 ±1.000e+00  (τ(yz|bot))
-Measured output  6: +9.109e+02 ±1.000e+00  (τ(xz|bot))
+Measured output  6: -3.445e+03 ±1.000e+00  (τ(xz|bot))
 Measured output  7: -6.199e-01 ±0.000e+00  (τ(xy|bot))
-Measured output  8: +8.115e+01 ±0.000e+00  (τ(xx|top))
-Measured output  9: -4.333e+01 ±0.000e+00  (τ(yy|top))
-Measured output 10: -4.333e+01 ±0.000e+00  (τ(zz|top))
+Measured output  8: +4.211e+01 ±0.000e+00  (τ(xx|top))
+Measured output  9: -2.381e+01 ±0.000e+00  (τ(yy|top))
+Measured output 10: -2.381e+01 ±0.000e+00  (τ(zz|top))
 Measured output 11: -1.839e+00 ±1.000e+00  (τ(yz|top))
-Measured output 12: -9.261e+03 ±1.000e+00  (τ(xz|top))
+Measured output 12: -4.905e+03 ±1.000e+00  (τ(xz|top))
 Measured output 13: -1.839e+00 ±0.000e+00  (τ(xy|top))
-Measured lateral : +1.258e+05 ±1.000e+02  (p(xx|gap))
-Measured lateral : +1.258e+05 ±1.000e+02  (p(yy|gap))
+Measured lateral : -1.995e+04 ±1.000e+02  (p(xx|gap))
+Measured lateral : -1.995e+04 ±1.000e+02  (p(yy|gap))
 ========================================================================================================================
 ========================================================================================================================
 Running MD simulation
@@ -789,7 +791,7 @@ Running MD simulation
  |_|  |_|\___/ \____|_|\_\
 ---
 Target input 1: +8.777e+02    (ρ)
-Target input 2: +2.451e+01    (jx)
+Target input 2: +6.545e+01    (jx)
 Target input 3: +0.000e+00    (jy)
 Target input 4: +4.824e-07    (h)
 Target input 5: -6.588e-04    (∂h/∂x)
@@ -798,13 +800,13 @@ Target input 7: +1.000e-01    (U)
 Target input 8: +0.000e+00    (V)
 ---
 View log:
-/home/runner/work/GaPFlow/GaPFlow/doc/tutorials/data/2026-12-10_150907_journal_gp/train/20261210_150909_mock-003/data/log.lammps
+/home/runner/work/GaPFlow/GaPFlow/doc/tutorials/data/2026-12-14_152821_journal_gp/train/20261214_152824_mock-003/data/log.lammps
 ---
 ---
 MD run completed (walltime: 0:00:00)
 ---
 Measured input 1: +8.777e+02 (+0.0%)   (ρ)
-Measured input 2: +2.451e+01 (+0.0%)   (jx)
+Measured input 2: +6.545e+01 (+0.0%)   (jx)
 Measured input 3: +0.000e+00 (----%)   (jy)
 Measured input 4: +4.824e-07 (+0.0%)   (h)
 Measured input 5: -6.588e-04 (+0.0%)   (∂h/∂x)
@@ -812,21 +814,21 @@ Measured input 6: +0.000e+00 (----%)   (∂h/∂y)
 Measured input 7: +1.000e-01 (+0.0%)   (U)
 Measured input 8: +0.000e+00 (----%)   (V)
 ---
-Measured output  1: +5.558e+04 ±1.000e+02  (p)
+Measured output  1: +1.784e+04 ±1.000e+02  (p)
 Measured output  2: -6.199e-01 ±0.000e+00  (τ(xx|bot))
 Measured output  3: -6.199e-01 ±0.000e+00  (τ(yy|bot))
 Measured output  4: -6.199e-01 ±0.000e+00  (τ(zz|bot))
 Measured output  5: -6.199e-01 ±1.000e+00  (τ(yz|bot))
-Measured output  6: -3.826e+04 ±1.000e+00  (τ(xz|bot))
+Measured output  6: +7.808e+03 ±1.000e+00  (τ(xz|bot))
 Measured output  7: -6.199e-01 ±0.000e+00  (τ(xy|bot))
-Measured output  8: +2.852e+00 ±0.000e+00  (τ(xx|top))
-Measured output  9: -4.184e+00 ±0.000e+00  (τ(yy|top))
-Measured output 10: -4.184e+00 ±0.000e+00  (τ(zz|top))
+Measured output  8: -3.761e+01 ±0.000e+00  (τ(xx|top))
+Measured output  9: +1.605e+01 ±0.000e+00  (τ(yy|top))
+Measured output 10: +1.605e+01 ±0.000e+00  (τ(zz|top))
 Measured output 11: -1.839e+00 ±1.000e+00  (τ(yz|top))
-Measured output 12: +5.338e+03 ±1.000e+00  (τ(xz|top))
+Measured output 12: -4.073e+04 ±1.000e+00  (τ(xz|top))
 Measured output 13: -1.839e+00 ±0.000e+00  (τ(xy|top))
-Measured lateral : +5.558e+04 ±1.000e+02  (p(xx|gap))
-Measured lateral : +5.558e+04 ±1.000e+02  (p(yy|gap))
+Measured lateral : +1.784e+04 ±1.000e+02  (p(xx|gap))
+Measured lateral : +1.784e+04 ±1.000e+02  (p(yy|gap))
 ========================================================================================================================
 ========================================================================================================================
 Running MD simulation
@@ -839,7 +841,7 @@ Running MD simulation
  |_|  |_|\___/ \____|_|\_\
 ---
 Target input 1: +8.777e+02    (ρ)
-Target input 2: +3.304e+01    (jx)
+Target input 2: +2.967e+01    (jx)
 Target input 3: +0.000e+00    (jy)
 Target input 4: +1.149e-06    (h)
 Target input 5: -6.424e-03    (∂h/∂x)
@@ -848,13 +850,13 @@ Target input 7: +1.000e-01    (U)
 Target input 8: +0.000e+00    (V)
 ---
 View log:
-/home/runner/work/GaPFlow/GaPFlow/doc/tutorials/data/2026-12-10_150907_journal_gp/train/20261210_150910_mock-004/data/log.lammps
+/home/runner/work/GaPFlow/GaPFlow/doc/tutorials/data/2026-12-14_152821_journal_gp/train/20261214_152824_mock-004/data/log.lammps
 ---
 ---
 MD run completed (walltime: 0:00:00)
 ---
 Measured input 1: +8.777e+02 (+0.0%)   (ρ)
-Measured input 2: +3.304e+01 (+0.0%)   (jx)
+Measured input 2: +2.967e+01 (+0.0%)   (jx)
 Measured input 3: +0.000e+00 (----%)   (jy)
 Measured input 4: +1.149e-06 (+0.0%)   (h)
 Measured input 5: -6.424e-03 (+0.0%)   (∂h/∂x)
@@ -862,21 +864,21 @@ Measured input 6: +0.000e+00 (----%)   (∂h/∂y)
 Measured input 7: +1.000e-01 (+0.0%)   (U)
 Measured input 8: +0.000e+00 (----%)   (V)
 ---
-Measured output  1: +1.640e+05 ±1.000e+02  (p)
+Measured output  1: +1.739e+05 ±1.000e+02  (p)
 Measured output  2: -6.199e-01 ±0.000e+00  (τ(xx|bot))
 Measured output  3: -6.199e-01 ±0.000e+00  (τ(yy|bot))
 Measured output  4: -6.199e-01 ±0.000e+00  (τ(zz|bot))
 Measured output  5: -6.199e-01 ±1.000e+00  (τ(yz|bot))
-Measured output  6: -1.203e+04 ±1.000e+00  (τ(xz|bot))
+Measured output  6: -1.362e+04 ±1.000e+00  (τ(xz|bot))
 Measured output  7: -6.199e-01 ±0.000e+00  (τ(xy|bot))
-Measured output  8: -1.714e+01 ±0.000e+00  (τ(xx|top))
-Measured output  9: +5.812e+00 ±0.000e+00  (τ(yy|top))
-Measured output 10: +5.812e+00 ±0.000e+00  (τ(zz|top))
+Measured output  8: -3.517e+00 ±0.000e+00  (τ(xx|top))
+Measured output  9: -9.995e-01 ±0.000e+00  (τ(yy|top))
+Measured output 10: -9.995e-01 ±0.000e+00  (τ(zz|top))
 Measured output 11: -1.839e+00 ±1.000e+00  (τ(yz|top))
-Measured output 12: -1.788e+03 ±1.000e+00  (τ(xz|top))
+Measured output 12: -1.978e+02 ±1.000e+00  (τ(xz|top))
 Measured output 13: -1.839e+00 ±0.000e+00  (τ(xy|top))
-Measured lateral : +1.640e+05 ±1.000e+02  (p(xx|gap))
-Measured lateral : +1.640e+05 ±1.000e+02  (p(yy|gap))
+Measured lateral : +1.739e+05 ±1.000e+02  (p(xx|gap))
+Measured lateral : +1.739e+05 ±1.000e+02  (p(yy|gap))
 ========================================================================================================================
 ========================================================================================================================
 Running MD simulation
@@ -889,7 +891,7 @@ Running MD simulation
  |_|  |_|\___/ \____|_|\_\
 ---
 Target input 1: +8.777e+02    (ρ)
-Target input 2: +5.366e+01    (jx)
+Target input 2: +3.207e+01    (jx)
 Target input 3: +0.000e+00    (jy)
 Target input 4: +5.217e-07    (h)
 Target input 5: +1.953e-03    (∂h/∂x)
@@ -898,13 +900,13 @@ Target input 7: +1.000e-01    (U)
 Target input 8: +0.000e+00    (V)
 ---
 View log:
-/home/runner/work/GaPFlow/GaPFlow/doc/tutorials/data/2026-12-10_150907_journal_gp/train/20261210_150910_mock-005/data/log.lammps
+/home/runner/work/GaPFlow/GaPFlow/doc/tutorials/data/2026-12-14_152821_journal_gp/train/20261214_152825_mock-005/data/log.lammps
 ---
 ---
 MD run completed (walltime: 0:00:00)
 ---
 Measured input 1: +8.777e+02 (+0.0%)   (ρ)
-Measured input 2: +5.366e+01 (+0.0%)   (jx)
+Measured input 2: +3.207e+01 (+0.0%)   (jx)
 Measured input 3: +0.000e+00 (----%)   (jy)
 Measured input 4: +5.217e-07 (+0.0%)   (h)
 Measured input 5: +1.953e-03 (+0.0%)   (∂h/∂x)
@@ -912,41 +914,43 @@ Measured input 6: +0.000e+00 (----%)   (∂h/∂y)
 Measured input 7: +1.000e-01 (+0.0%)   (U)
 Measured input 8: +0.000e+00 (----%)   (V)
 ---
-Measured output  1: +2.467e+05 ±1.000e+02  (p)
+Measured output  1: +1.950e+05 ±1.000e+02  (p)
 Measured output  2: -6.199e-01 ±0.000e+00  (τ(xx|bot))
 Measured output  3: -6.199e-01 ±0.000e+00  (τ(yy|bot))
 Measured output  4: -6.199e-01 ±0.000e+00  (τ(zz|bot))
 Measured output  5: -6.199e-01 ±1.000e+00  (τ(yz|bot))
-Measured output  6: -5.050e+03 ±1.000e+00  (τ(xz|bot))
+Measured output  6: -2.751e+04 ±1.000e+00  (τ(xz|bot))
 Measured output  7: -6.199e-01 ±0.000e+00  (τ(xy|bot))
-Measured output  8: +6.427e+01 ±0.000e+00  (τ(xx|top))
-Measured output  9: -3.490e+01 ±0.000e+00  (τ(yy|top))
-Measured output 10: -3.490e+01 ±0.000e+00  (τ(zz|top))
+Measured output  8: +5.789e+00 ±0.000e+00  (τ(xx|top))
+Measured output  9: -5.652e+00 ±0.000e+00  (τ(yy|top))
+Measured output 10: -5.652e+00 ±0.000e+00  (τ(zz|top))
 Measured output 11: -1.839e+00 ±1.000e+00  (τ(yz|top))
-Measured output 12: -2.539e+04 ±1.000e+00  (τ(xz|top))
+Measured output 12: -2.931e+03 ±1.000e+00  (τ(xz|top))
 Measured output 13: -1.839e+00 ±0.000e+00  (τ(xy|top))
-Measured lateral : +2.467e+05 ±1.000e+02  (p(xx|gap))
-Measured lateral : +2.467e+05 ±1.000e+02  (p(yy|gap))
+Measured lateral : +1.950e+05 ±1.000e+02  (p(xx|gap))
+Measured lateral : +1.950e+05 ±1.000e+02  (p(yy|gap))
 ========================================================================================================================
 #-----------------GP TRAINING (ZZ)-----------------
 # Timestep     : 0
 # Reason       : DB
 # Database size: 5
-# Objective    : -1.4834
+# Objective    : -2.1029
+# Kernel       : matern32
 # Hyperparam   : 
-# - Log scale  : 9.07643 26.09226
-# - Log amp    : 17.80684
-# - Log noise  : -13.57016
+# - log_amp    : 16.49465
+# - log_scale  : 8.55310 18.39803
+# - log_noise  : -13.47266
 #--------------------------------------------------
 #-----------------GP TRAINING (XZ)-----------------
 # Timestep     : 0
 # Reason       : DB
 # Database size: 5
-# Objective    : 12.679
+# Objective    : 10.775
+# Kernel       : matern32
 # Hyperparam   : 
-# - Log scale  : 6.02194 -1.76877 5.22195
-# - Log amp    : -0.22762
-# - Log noise  : -19.05942
+# - log_amp    : 0.16655
+# - log_scale  : 11.23263 -0.64890 0.23925
+# - log_noise  : -19.22856
 #--------------------------------------------------
 </pre></div>
 </div>
@@ -1015,11 +1019,11 @@ The individual training data of a single “MD” run is also stored in a local 
 </div>
 </div>
 <div class="cell_output docutils container">
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>/home/runner/work/GaPFlow/GaPFlow/doc/tutorials/20261210_150908_mock-001
-/home/runner/work/GaPFlow/GaPFlow/doc/tutorials/20261210_150909_mock-002
-/home/runner/work/GaPFlow/GaPFlow/doc/tutorials/20261210_150909_mock-003
-/home/runner/work/GaPFlow/GaPFlow/doc/tutorials/20261210_150910_mock-004
-/home/runner/work/GaPFlow/GaPFlow/doc/tutorials/20261210_150910_mock-005
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>/home/runner/work/GaPFlow/GaPFlow/doc/tutorials/20261214_152822_mock-001
+/home/runner/work/GaPFlow/GaPFlow/doc/tutorials/20261214_152824_mock-002
+/home/runner/work/GaPFlow/GaPFlow/doc/tutorials/20261214_152824_mock-003
+/home/runner/work/GaPFlow/GaPFlow/doc/tutorials/20261214_152824_mock-004
+/home/runner/work/GaPFlow/GaPFlow/doc/tutorials/20261214_152825_mock-005
 </pre></div>
 </div>
 </div>
@@ -1033,12 +1037,12 @@ The individual training data of a single “MD” run is also stored in a local 
 </div>
 </div>
 <div class="cell_output docutils container">
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>- f76c59b2-393b-4b98-9c24-682fba23ca6f (20261210_150908_mock-001)
-- 2ed679ba-57bf-4391-b7b5-adaa5d0beb29 (20261210_150909_mock-002)
-- f341b88e-da3a-4aa2-820c-7a8cad192b5b (20261210_150909_mock-003)
-- 313784f8-fc4e-4999-ba3e-9c5194d76578 (20261210_150910_mock-004)
-- 130faf31-35a6-4e37-b043-430ea26ecc3b (20261210_150910_mock-005)
-Loading 5 local datasets in 'data/2026-12-10_150907_journal_gp/train'.
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>- f17be3fb-1514-441a-9f06-0472cb171d0f (20261214_152822_mock-001)
+- ceded943-8b5e-4867-b328-94fa6b2f9b5a (20261214_152824_mock-002)
+- 0323fe75-650d-4eb3-b6e2-edeec2570462 (20261214_152824_mock-003)
+- a71112ee-94b4-47e9-91b0-71e714c0ebb4 (20261214_152824_mock-004)
+- 7dd1e789-a322-42fc-b18e-c8ecb18cf1ec (20261214_152825_mock-005)
+Loading 5 local datasets in 'data/2026-12-14_152821_journal_gp/train'.
 </pre></div>
 </div>
 <div class="output traceback highlight-ipythontb notranslate"><div class="highlight"><pre><span></span><span class="gt">---------------------------------------------------------------------------</span>

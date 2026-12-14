@@ -43,6 +43,8 @@
       ~Pressure.has_multi_output
       ~Pressure.height
       ~Pressure.height_and_slopes
+      ~Pressure.kernel_config
+      ~Pressure.kernel_context
       ~Pressure.kernel_lengthscale
       ~Pressure.kernel_variance
       ~Pressure.last_fit_train_size
@@ -69,7 +71,6 @@
       ~Pressure.similarity_check
       ~Pressure.allowed_skips
       ~Pressure.pause_on_high_residual
-      ~Pressure.params_init
       ~Pressure.noise
       ~Pressure.prop
       ~Pressure.geo
