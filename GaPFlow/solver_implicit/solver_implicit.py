@@ -104,7 +104,7 @@ class ImplicitSolver:
             self.residuals = ['mass']
         else:
             self.variables = ['jx', 'jy', 'p']
-            self.residuals = ['momentum_x', 'momentum_y', 'mass']
+            self.residuals = ['mom_x', 'mom_y', 'mass']
 
         self.add_fields = []
 
@@ -114,11 +114,11 @@ class ImplicitSolver:
             self.add_fields.append('e')
         if self.cavitation:
             self.variables.append('theta')
-            self.residuals.append('fb')
+            self.residuals.append('compl')
             self.add_fields.append('theta')
         if self.cavitation and self.oss and not self.reynolds:
             self.variables.append('xi')
-            self.residuals.append('R_oss')
+            self.residuals.append('oss_proj')
             self.add_fields.append('xi')
 
         self.var_specs = [FieldSpec(name=v, grid=VAR_GRID[v], idx=i)

@@ -13,12 +13,9 @@ import pytest
 
 from GaPFlow.problem import Problem
 from GaPFlow.solver_implicit.solver_implicit import ImplicitSolver
-from GaPFlow.solver_implicit.terms import (
-    GRey_R1T, GRey_R11x, GRey_R11x_deps, GRey_R11y, GRey_R11y_deps,
-    GRey_R11Sx, GRey_R11Sy, R_cav,
-)
+from GaPFlow.solver_implicit.physics.term_lib import gen_reynolds, shared
 
-from test_fem_assembly_fd import compute_fd_jacobian, rel_err, _set_and_sync
+from test_fem_assembly_fd import compute_fd_jacobian, rel_err, solver_terms, _set_and_sync
 
 
 CONFIG = """
@@ -90,14 +87,11 @@ def _rho_eff(p, h):
 
 TOL = 1e-6
 
-# Jacobian-only companions (*_deps) are checked together with their main term
-TERM_GROUPS = [
-    (GRey_R1T,),
-    (GRey_R11x, GRey_R11x_deps),
-    (GRey_R11y, GRey_R11y_deps),
-    (GRey_R11Sx,),
-    (GRey_R11Sy,),
-    (R_cav,),
+TERMS = [
+    gen_reynolds.mass.storage,
+    gen_reynolds.mass.poiseuille_x, gen_reynolds.mass.poiseuille_y,
+    gen_reynolds.mass.couette_x, gen_reynolds.mass.couette_y,
+    shared.compl.fischer_burmeister,
 ]
 
 
@@ -139,16 +133,15 @@ def solver(request):
     return s
 
 
-@pytest.mark.parametrize('group', TERM_GROUPS, ids=['+'.join(t.name for t in g) for g in TERM_GROUPS])
-def test_jacobian(solver, group):
+@pytest.mark.parametrize('term', TERMS, ids=[t.name for t in TERMS])
+def test_jacobian(solver, term):
     all_terms = solver.assembly.assembly_terms
-    name = '+'.join(t.name for t in group)
     try:
-        solver.assembly.assembly_terms = list(group)
+        solver.assembly.assembly_terms = solver_terms(solver, term)
         M = solver.get_M_dense()
         J = compute_fd_jacobian(solver)
-        assert np.linalg.norm(J) > 1e-10, f"{name}: FD Jacobian is essentially zero"
+        assert np.linalg.norm(J) > 1e-10, f"{term.name}: FD Jacobian is essentially zero"
         err = rel_err(M, J)
-        assert err < TOL, f"{name}: rel_err={err:.2e} >= {TOL:.0e}"
+        assert err < TOL, f"{term.name}: rel_err={err:.2e} >= {TOL:.0e}"
     finally:
         solver.assembly.assembly_terms = all_terms

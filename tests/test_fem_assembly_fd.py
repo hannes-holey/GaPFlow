@@ -26,35 +26,30 @@
 """Finite-difference verification of `assemble_matrix` against `assemble_rhs`,
 term by term, on one DH + Elrod-Adams cavitation configuration.
 
-Excluded (not tolerance-relaxed, excluded): R23xy/yx/xx/yy -- eta is a plain
-nodal field with no deta/dp wired into any R23* term, so live piezoviscosity
-breaks it; R1STx/y, OSS_TERMS, SUPG_TERMS, SUPG_SQUEEZE_TERMS, FC_TERMS --
-stabilization coefficients depending on jx/jy/theta but frozen by design.
+Excluded (not tolerance-relaxed, excluded): hans.mom_*.viscous_* -- eta is a plain
+nodal field with no deta/dp wired into these terms, so live piezoviscosity
+breaks it; hans.mass.ad_*, oss_*, fc_* -- stabilization coefficients depending on
+jx/jy/theta but frozen by design. The UPG coefficients only depend on the sign of
+jx/jy, so the UPG terms are included.
 
 Elastic/force-balance are off because EINM terms use a cutoff, giving only
 approximate gradients.
 
-Energy-equation terms (R3*) are out of scope.
+Energy-equation terms are out of scope.
 """
 import numpy as np
 import pytest
 
 from GaPFlow.problem import Problem
 from GaPFlow.solver_implicit.solver_implicit import ImplicitSolver
-from GaPFlow.solver_implicit.terms import (
-    R11x_cav, R11y_cav, R11Sx_cav, R11Sy_cav, R1T_cav, R1Th_cav, R_cav,
-    R21x, R21y, R2Tx, R2Ty, R2Thx, R2Thy,
-    R22xx, R22Sxx, R22yx, R22Syx, R22xy, R22Sxy, R22yy, R22Syy,
-    R24x_cav, R24y_cav,
-    R25x, R25y,
-)
+from GaPFlow.solver_implicit.physics.term_lib import hans, shared
 
 # =============================================================================
 # Problem configuration
 #
 # Dowson-Higginson EOS + cavitation, Barus piezoviscosity, and
 # every physics flag that keeps an exact Jacobian: inertia, gap-shear wall
-# stress, body force, squeeze. No stabilization (ad/oss/fc/supg default to off).
+# stress, body force, squeeze. UPG is the only active stabilization.
 # =============================================================================
 
 CONFIG = """
@@ -101,6 +96,8 @@ implicit_solver:
         inertia: True
         body_force: True
         squeeze: True
+    stabilization:
+        upg: True
 
 properties:
     EOS: DH
@@ -129,14 +126,21 @@ TOL = 1e-6
 
 TERMS = [
     # mass equation
-    R11x_cav, R11y_cav, R11Sx_cav, R11Sy_cav, R1T_cav, R1Th_cav,
+    hans.mass.cav_flux_x, hans.mass.cav_flux_y, hans.mass.cav_flux_x_h, hans.mass.cav_flux_y_h,
+    hans.mass.cav_storage, hans.mass.cav_squeeze,
+    # mass equation, UPG
+    hans.mass.upg_x_flux_x, hans.mass.upg_x_flux_y, hans.mass.upg_x_flux_x_h, hans.mass.upg_x_flux_y_h,
+    hans.mass.upg_y_flux_x, hans.mass.upg_y_flux_y, hans.mass.upg_y_flux_x_h, hans.mass.upg_y_flux_y_h,
+    hans.mass.upg_x_storage, hans.mass.upg_y_storage, hans.mass.upg_x_squeeze, hans.mass.upg_y_squeeze,
     # cavitation
-    R_cav,
+    shared.compl.fischer_burmeister,
     # momentum equation
-    R21x, R21y, R2Tx, R2Ty, R2Thx, R2Thy,
-    R22xx, R22Sxx, R22yx, R22Syx, R22xy, R22Sxy, R22yy, R22Syy,
-    R24x_cav, R24y_cav,
-    R25x, R25y,
+    hans.mom_x.pressure, hans.mom_y.pressure, hans.mom_x.storage, hans.mom_y.storage,
+    hans.mom_x.squeeze, hans.mom_y.squeeze,
+    hans.mom_x.convection_x, hans.mom_x.convection_x_h, hans.mom_x.convection_y, hans.mom_x.convection_y_h,
+    hans.mom_y.convection_x, hans.mom_y.convection_x_h, hans.mom_y.convection_y, hans.mom_y.convection_y_h,
+    hans.mom_x.cav_wall_stress, hans.mom_y.cav_wall_stress,
+    hans.mom_x.body_force, hans.mom_y.body_force,
 ]
 
 
@@ -233,10 +237,16 @@ def rel_err(M_anal: np.ndarray, M_fd: np.ndarray) -> float:
     return np.linalg.norm(M_anal - M_fd) / (np.linalg.norm(M_fd) + 1e-15)
 
 
+def solver_terms(solver: ImplicitSolver, termdef) -> list:
+    """The solver's own `Term` objects of a `TermDef`."""
+    names = {t.name for t in termdef.terms}
+    return [t for t in solver.terms if t.name in names]
+
+
 def _check_term(solver: ImplicitSolver, term) -> None:
     all_terms = solver.assembly.assembly_terms
     try:
-        solver.assembly.assembly_terms = [term]
+        solver.assembly.assembly_terms = solver_terms(solver, term)
         M = solver.get_M_dense()
         J = compute_fd_jacobian(solver)
         assert np.linalg.norm(J) > 1e-10, f"{term.name}: FD Jacobian is essentially zero"
@@ -275,7 +285,7 @@ def compare_matrices(solver: ImplicitSolver, term, block: str,
     """Print analytic and FD Jacobian side-by-side for one term, one dep-var block."""
     all_terms = solver.assembly.assembly_terms
     try:
-        solver.assembly.assembly_terms = [term]
+        solver.assembly.assembly_terms = solver_terms(solver, term)
         M = solver.get_M_dense()
         J = compute_fd_jacobian(solver, eps=eps)
     finally:

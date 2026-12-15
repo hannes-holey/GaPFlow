@@ -33,6 +33,7 @@ from .elements import TaylorHoodQ2Q1
 from .grid_index import GridIndexManager
 from .global_matrix import field_to_global
 from .fieldspec import FieldSpec
+from .terms import H_KEYS
 
 NDArray = npt.NDArray[np.floating]
 IntArray = npt.NDArray[np.signedinteger]
@@ -127,9 +128,8 @@ class Assembly:
         self._rhs_buf = np.zeros(self.res_size + 1, dtype=np.float64)
 
         # Weighting templates for the effective influence Newton method
-        self.elastic_templates: Dict[tuple, AssemblyTemplate] = {}
-        self.elastic_templates_dhdx: Dict[tuple, AssemblyTemplate] = {}
-        self.elastic_templates_dhdy: Dict[tuple, AssemblyTemplate] = {}
+        # {h-derivative key: {(res, test_deriv): template}}
+        self.elastic_templates: Dict[str, Dict[tuple, AssemblyTemplate]] = {key: {} for key in H_KEYS}
         self._nnz_cache: Dict[Tuple[str, str], IntArray] = {}
 
     # ======================================================================
@@ -448,20 +448,20 @@ class Assembly:
         """
         G3 = self._build_greens_function(elastic_deformation)
 
-        for res in ('mass', 'momentum_x', 'momentum_y'):
+        for res in ('mass', 'mom_x', 'mom_y'):
             if res not in self.residuals:
                 continue
             test_derivs = (None, 'x', 'y') if res == 'mass' else (None,)
             for td in test_derivs:
                 w, entries_per_quad = self._build_weighting_elastic(res, G3, test_deriv=td)
-                self.elastic_templates[(res, td)] = AssemblyTemplate(
+                self.elastic_templates['h'][(res, td)] = AssemblyTemplate(
                     w=w,
                     entries_per_quad=entries_per_quad,
                     nnz=self._get_nnz(res, 'p'),
                 )
 
-        for deriv, templates in (('x', self.elastic_templates_dhdx),
-                                    ('y', self.elastic_templates_dhdy)):
+        for deriv in ('x', 'y'):
+            templates = self.elastic_templates[f'd_d{deriv}_h']
             for td in (None, 'x', 'y'):
                 w, entries_per_quad = self._build_weighting_elastic('mass', G3, deriv=deriv, test_deriv=td)
                 templates[('mass', td)] = AssemblyTemplate(
@@ -529,7 +529,7 @@ class Assembly:
             res_N = elem_res.N  # shape (n_quad, n_res)
         else:
             res_N = elem_res.dN_dx if test_deriv == 'x' else elem_res.dN_dy
-            test_scale = -1.0 / (self.element.dx if test_deriv == 'x' else self.element.dy)
+            test_scale = 1.0 / (self.element.dx if test_deriv == 'x' else self.element.dy)
 
         quad_coords = self.element.Quadrature.coordinates  # shape (n_quad, 2)
         weights = self.element.Quadrature.weights  # shape (n_quad,)
@@ -587,7 +587,7 @@ class Assembly:
         else:
             res_N = res_element.dN_dx if test_deriv == 'x' else res_element.dN_dy
             d = self.element.dx if test_deriv == 'x' else self.element.dy
-            deriv_scale *= -1.0 / d
+            deriv_scale *= 1.0 / d
 
         entries_per_quad = nodes_res * nodes_var
 
@@ -687,17 +687,10 @@ class Assembly:
                 res_quad_field = term.evaluate_deriv(var, *dep_vars)
                 self._scatter_quad_contribution(res_quad_field, tmpl)
 
-            if term.der_h is not None and (res, td) in self.elastic_templates:
-                dRdh = term.der_h(*dep_vars)
-                self._scatter_quad_contribution(dRdh, self.elastic_templates[(res, td)])
-
-            if term.der_h_dx is not None and (res, td) in self.elastic_templates_dhdx:
-                dRdhdx = term.der_h_dx(*dep_vars)
-                self._scatter_quad_contribution(dRdhdx, self.elastic_templates_dhdx[(res, td)])
-
-            if term.der_h_dy is not None and (res, td) in self.elastic_templates_dhdy:
-                dRdhdy = term.der_h_dy(*dep_vars)
-                self._scatter_quad_contribution(dRdhdy, self.elastic_templates_dhdy[(res, td)])
+            for key, der_h in term.der_h.items():
+                tmpl = self.elastic_templates[key].get((res, td))
+                if tmpl is not None:
+                    self._scatter_quad_contribution(der_h(*dep_vars), tmpl)
 
         return self._nnz_buf[:-1]
 
@@ -715,7 +708,7 @@ class Assembly:
             factor = 1.0
         else:
             res_N = res_element.dN_dx if test_deriv == 'x' else res_element.dN_dy
-            factor = -1.0 / self.element.dx if test_deriv == 'x' else -1.0 / self.element.dy
+            factor = 1.0 / self.element.dx if test_deriv == 'x' else 1.0 / self.element.dy
 
         # shape (n_quad_sq * nodes_res,)
         # (q0, N0), (q0, N1), (q0, N2), (q1, N0), ...

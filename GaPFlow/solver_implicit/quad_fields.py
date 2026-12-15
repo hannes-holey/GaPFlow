@@ -24,7 +24,8 @@
 
 # flake8: noqa: W503
 
-from typing import Dict, List, Set, TYPE_CHECKING
+import re
+from typing import Dict, List, Optional, Set, TYPE_CHECKING
 
 import numpy as np
 import numpy.typing as npt
@@ -41,6 +42,8 @@ if TYPE_CHECKING:
     from ..parallel import DomainDecomposition
 
 NDArray = npt.NDArray[np.floating]
+
+GRADIENT_KEY = re.compile(r'd_d([xy])_(.+)')
 
 
 class QuadFieldManager:
@@ -83,6 +86,7 @@ class QuadFieldManager:
 
         self.nodal_fields: Dict[str, Field] = {}
         self.quad_fields: Dict[str, Field] = {}
+        self.model_keys: Set[str] = set()
 
         self.nf = lambda name: self.nodal_fields[name].pg[0]
         self.qf = lambda name: self.quad_fields[name].pg
@@ -187,6 +191,154 @@ class QuadFieldManager:
         No return, but updates self.quad_fields[name] in-place."""
         el = self._element_for(name)
         el.interpolation_operator.apply(self.nodal_fields[name], self.quad_fields[name])
+
+    # =========================================================================
+    # Storage interface of the model layer
+    # =========================================================================
+
+    def add_model_output(self, name: str, node: bool = False) -> None:
+        """Register `name` as model output: written with `set`, not by `update_quad_fields`.
+
+        Parameters
+        ----------
+        name : str
+            Output key, e.g. 'epsilon' or 'depsilon_dp'.
+        node : bool, optional
+            Also store nodal values, by default only quad values.
+        """
+        fc = self.decomp.fc
+        self.model_keys.add(name)
+        if name not in self.quad_fields:
+            self.quad_fields[name] = fc.real_field(f'{name}_q', 1, 'quad')
+        if node and name not in self.nodal_fields:
+            self.nodal_fields[name] = fc.real_field(f'{name}_nodal', 1, 'pixel')
+
+    def get(self, name: str, loc: str) -> NDArray:
+        """Values on this rank: 'node' = Q1 nodes incl. ghosts, 'quad' = (nb_sq, nb_quad_sq)."""
+        if loc == 'quad':
+            return self.get_quad_sq(name)
+        a = self._node_values(name)
+        return a[::2, ::2] if self._is_q2(name) else a
+
+    def set(self, name: str, loc: str, values: NDArray) -> None:
+        """Write values in the layout of `get`."""
+        if loc == 'quad':
+            pg = self.quad_fields[name].pg
+            nb_quad, nx, ny = pg.shape
+            pg[:, :-1, :-1] = values.reshape(ny - 1, nx - 1, nb_quad).transpose(2, 1, 0)
+        else:
+            self.nf(name)[...] = values
+
+    def _is_q2(self, name: str) -> bool:
+        gradient = GRADIENT_KEY.fullmatch(name)
+        return (gradient[2] if gradient else name) in NODAL_P2
+
+    def _node_values(self, name: str) -> NDArray:
+        """Nodal values on the own grid of `name` incl. ghosts; gradients as central differences."""
+        if name in self.nodal_fields:
+            return self.nf(name)
+        if name in self._reg_scalar:
+            return np.full(self.decomp.local_shape_padded,
+                           resolve_source(self.problem, QUAD_FIELD_REGISTRY[name]['source']))
+        gradient = GRADIENT_KEY.fullmatch(name)
+        if gradient and gradient[2] in self.nodal_fields:
+            axis, base = gradient.groups()
+            spacing = getattr(self, f'd{axis}') / (2 if self._is_q2(base) else 1)
+            return np.gradient(self.nf(base), spacing, axis='xy'.index(axis))
+        raise KeyError(f"no nodal values of '{name}', stored: {sorted(self.nodal_fields)}")
+
+    # =========================================================================
+    # User access to nodal fields
+    # =========================================================================
+
+    def get_field(self, name: str, gather: bool = False, padded: bool = False,
+                  grid: Optional[str] = None) -> Optional[NDArray]:
+        """Copy of the nodal values of a field or of its gradient ('d_dx_p').
+
+        Parameters
+        ----------
+        name : str
+            Field key.
+        gather : bool, optional
+            False: values of this rank. True: global array on rank 0, None on the others (collective).
+        padded : bool, optional
+            Include the ghost nodes, by default False.
+        grid : str, optional
+            'Q1': values at the Q1 nodes. By default the own grid of the field (`jx`, `jy`: Q2).
+        """
+        q2 = self._is_q2(name) and grid != 'Q1'
+        a = self._node_values(name) if q2 else self.get(name, 'node')
+        if not padded:
+            g = 2 if q2 else 1
+            a = a[g:-g, g:-g]
+        if not gather:
+            return a.copy()
+        return self.decomp.gather_global_padded(a, q2) if padded else self.decomp.gather_global(a, q2)
+
+    def set_field(self, name: str, value, scatter: bool = False, padded: bool = False) -> None:
+        """Set a nodal field on its own grid (`jx`, `jy`: Q2).
+
+        Parameters
+        ----------
+        name : str
+            Field key.
+        value : float or NDArray
+            Number or array.
+        scatter : bool, optional
+            False: `value` is the local array of this rank.
+            True: `value` is the global array, taken from rank 0 and ignored on the others (collective).
+        padded : bool, optional
+            True: `value` includes the ghost nodes, they are kept at the non-periodic boundaries.
+            False: zero gradient there.
+        """
+        d = self.decomp
+        comm = d._mpi_comm
+        q2 = self._is_q2(name)
+        a = self.nf(name)
+
+        shape = comm.bcast(np.shape(value), root=0) if scatter else np.shape(value)
+        if shape == ():
+            a[...] = comm.bcast(value, root=0) if scatter else value
+            return
+
+        g = 2 if q2 else 1
+        if scatter:
+            expected = d.nb_domain_grid_pts_P2 if q2 else d.nb_domain_grid_pts
+        else:
+            expected = d.nb_subdomain_grid_pts_P2 if q2 else d.nb_subdomain_grid_pts
+        if padded:
+            expected = tuple(n + 2 * g for n in expected)
+        if shape != expected:
+            raise ValueError(f"'{name}': shape {shape}, expected {expected} ({'global' if scatter else 'local'})")
+
+        if scatter:
+            value = d.scatter_global_padded(value, q2) if padded else d.scatter_global(value, q2)
+
+        if padded:
+            a[...] = value
+        else:
+            a[g:-g, g:-g] = value
+
+        if q2:
+            d.exchange_ghosts_P2(self.nodal_fields[name])
+        else:
+            d.exchange_ghosts(self.nodal_fields[name])
+
+        for ghost, inner in self._physical_ghosts(g):
+            a[ghost] = value[ghost] if padded else a[inner]
+
+    def _physical_ghosts(self, g: int) -> list:
+        """Slices (ghost layers, adjacent inner layer) at the non-periodic boundaries of this rank,
+        x sides first."""
+        d = self.decomp
+        full = np.s_[:]
+        low, first = np.s_[:g], np.s_[g:g + 1]
+        high, last = np.s_[-g:], np.s_[-g - 1:-g]
+        sides = [(d.bc_at_W, (low, full), (first, full)),
+                 (d.bc_at_E, (high, full), (last, full)),
+                 (d.bc_at_S, (full, low), (full, first)),
+                 (d.bc_at_N, (full, high), (full, last))]
+        return [(ghost, inner) for active, ghost, inner in sides if active]
 
     # =========================================================================
     # Newton scatter / gather  (solver calls these)
@@ -308,12 +460,6 @@ class QuadFieldManager:
         for name in self.nodal_field_keys | set(self.variables):
             self.interpolate_nodal_to_quad(name)
 
-        # Compute 'dh_dx'/'dh_dy' quad values directly from nodal 'h', if needed
-        if 'dh_dx' in self.quad_fields:
-            self.quad_fields['dh_dx'].pg[s] = self._deriv_pg('h', 'x')
-        if 'dh_dy' in self.quad_fields:
-            self.quad_fields['dh_dy'].pg[s] = self._deriv_pg('h', 'y')
-
         # Special case for: rho_quad <- p_quad: we need an initial guess for rho_quad
         self.interpolate_nodal_to_quad('rho')
         q('rho')[:] = self._call_computed('rho_from_p', q)
@@ -336,31 +482,22 @@ class QuadFieldManager:
 
         # Computed fields
         for name in self._reg_computed:
-            if name in self.quad_field_keys:
+            if name in self.quad_field_keys and name not in self.model_keys:
                 entry = QUAD_FIELD_REGISTRY[name]
                 func = resolve_source(p, entry['source'])
                 args = tuple(q(a) for a in entry['args'])
                 q(name)[:] = apply(func, *args)
 
         # Hardcoded quad fields
-        if 'dh_dt' in self.quad_field_keys:
-            self._update_squeeze_quad_fields(q)
         if 'xi' in self.variables and not self.problem.fem_solver['equations']['reynolds']:
             self._update_oss_quad_fields(q)
         if self.problem.fem_solver['stabilization']['fc']:
             self._update_fc_quad_fields(q)
         if self.problem.fem_solver['equations']['reynolds']:
-            if 'U_m' in self.quad_fields:
-                self._update_reynolds_quad_fields(q)
             if self.problem.fem_solver['stabilization']['mass_supg']:
-                self._update_reynolds_supg_quad_fields(q)
+                self._update_reynolds_upg_quad_fields(q)
         elif self.problem.fem_solver['stabilization']['mass_supg']:
-            self._update_mass_supg_quad_fields(q)
-
-    def _update_squeeze_quad_fields(self, q) -> None:
-        """Compute dh_dt at quad points from h and h_prev."""
-        dt = self.problem.numerics['dt']
-        q('dh_dt')[:] = (q('h') - q('h_prev')) / dt
+            self._update_mass_upg_quad_fields(q)
 
     def _update_oss_quad_fields(self, q) -> None:
         """Compute OSS stabilisation fields (a_vec, tau, one_minus_theta) at quad points."""
@@ -395,31 +532,26 @@ class QuadFieldManager:
                 (1 - q('theta')) * (q('d_dx_jx') + q('d_dy_jy'))
                 - q('jx') * q('d_dx_theta')
                 - q('jy') * q('d_dy_theta')
-                + (1 - q('theta')) / q('h') * (q('dh_dx') * q('jx') + q('dh_dy') * q('jy'))
+                + (1 - q('theta')) / q('h') * (q('d_dx_h') * q('jx') + q('d_dy_h') * q('jy'))
             )
             - (q('rho') * (1 - q('theta')) - q('rho_prev') * (1 - q('theta_prev'))) / self.problem.numerics['dt']
         )
 
         q('fc_tau')[:] = (h_elem**2 / 2.0) * beta * np.abs(R_mass) * 1e05
 
-    def _update_reynolds_quad_fields(self, q) -> None:
-        """Compute mean surface velocity U_m at quad points."""
-        geo = self.problem.geo
-        q('U_m')[:] = 0.5 * (geo['U_bot'] + geo['U_top'])
-
-    def _update_reynolds_supg_quad_fields(self, q) -> None:
-        """Compute UPG stabilization coefficient tau_supg at quad points."""
+    def _update_reynolds_upg_quad_fields(self, q) -> None:
+        """Compute UPG stabilization coefficient tau_upg at quad points."""
         geo = self.problem.geo
         U = 0.5 * (geo['U_bot'] + geo['U_top'])
         alpha = self.problem.fem_solver['stabilization']['mass_supg_factor']
-        q('tau_supg')[:] = 0.5 * alpha * self.dx * np.sign(U)
+        q('tau_upg')[:] = 0.5 * alpha * self.dx * np.sign(U)
 
-    def _update_mass_supg_quad_fields(self, q) -> None:
-        """Compute SUPG stabilization coefficients f_x, f_y at quad points."""
+    def _update_mass_upg_quad_fields(self, q) -> None:
+        """Compute UPG stabilization coefficients f_x, f_y at quad points."""
         alpha = self.problem.fem_solver['stabilization']['mass_supg_factor']
-        supg_type = self.problem.fem_solver['stabilization']['mass_supg_type']
+        upg_type = self.problem.fem_solver['stabilization']['mass_supg_type']
 
-        if supg_type == 'flux':
+        if upg_type == 'flux':
             q('f_x')[:] = 0.5 * alpha * self.dx * np.sign(q('jx'))
             q('f_y')[:] = 0.5 * alpha * self.dy * np.sign(q('jy'))
         else:

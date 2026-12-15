@@ -593,6 +593,11 @@ class DomainDecomposition:
             for field, loc in zip(all_fields, all_locs):
                 px, py = field.shape
                 global_padded[loc[0]:loc[0] + px, loc[1]:loc[1] + py] = field
+            # inner values always from the owning rank
+            inner = np.s_[n_ghost:-n_ghost]
+            for field, loc in zip(all_fields, all_locs):
+                px, py = field.shape
+                global_padded[loc[0]:loc[0] + px, loc[1]:loc[1] + py][inner, inner] = field[inner, inner]
             return global_padded
         return None
 

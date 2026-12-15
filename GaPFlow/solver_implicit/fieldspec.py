@@ -69,22 +69,21 @@ VAR_GRID = {
 }
 
 RES_GRID = {
-    'momentum_x': 'P2',
-    'momentum_y': 'P2',
+    'mom_x': 'P2',
+    'mom_y': 'P2',
     'mass': 'P1',
     'energy': 'P1',
-    'fb': 'P1',
-    'R_oss': 'P1',
+    'compl': 'P1',
+    'oss_proj': 'P1',
 }
 
 NODAL_P1 = ['rho', 'p']
 NODAL_P2 = ['jx', 'jy']
-NODAL_Q1 = ['h', 'dh_dx', 'dh_dy', 'rho', 'eta']
 
 # Shared arg lists for groups of computed fields with identical inputs
-_ARGS_XZ = ['rho', 'jx', 'jy', 'h', 'dh_dx', 'U_bot', 'V_bot', 'U_top',
+_ARGS_XZ = ['rho', 'jx', 'jy', 'h', 'd_dx_h', 'U_bot', 'V_bot', 'U_top',
             'V_top', 'Ls', 'theta', 'd_dx_p', 'd_dy_p', 'eta']
-_ARGS_YZ = ['rho', 'jx', 'jy', 'h', 'dh_dy', 'U_bot', 'V_bot', 'U_top',
+_ARGS_YZ = ['rho', 'jx', 'jy', 'h', 'd_dy_h', 'U_bot', 'V_bot', 'U_top',
             'V_top', 'Ls', 'theta', 'd_dx_p', 'd_dy_p', 'eta']
 _ARGS_T = ['rho', 'jx', 'jy', 'E']
 _ARGS_S = ['h', 'eta', 'rho', 'E', 'jx', 'jy', 'U_bot', 'V_bot', 'Tb_top', 'Tb_bot']
@@ -96,8 +95,6 @@ QUAD_FIELD_REGISTRY = {
     # nodal: interpolated from nodal field to quad points
     # ------------------------------------------------------------------
     'h': {'type': 'nodal', 'source': 'topo.h'},
-    'dh_dx': {'type': 'nodal', 'source': 'topo.dh_dx'},
-    'dh_dy': {'type': 'nodal', 'source': 'topo.dh_dy'},
     'eta': {'type': 'nodal', 'source': 'viscosity.eta'},
     'Tb_top': {'type': 'nodal', 'source': 'energy.Tb_top'},
     'Tb_bot': {'type': 'nodal', 'source': 'energy.Tb_bot'},
@@ -168,14 +165,13 @@ QUAD_FIELD_REGISTRY = {
     'dS_djy': {'type': 'computed', 'source': 'energy.q_wall_grad_jy', 'args': _ARGS_S},
     'dS_dE': {'type': 'computed', 'source': 'energy.q_wall_grad_E', 'args': _ARGS_S},
 
-    # Squeeze (computed inline in _update_squeeze_quad_fields / store_prev_values)
+    # Values of the previous time step (store_prev_values)
     'h_prev': {'type': 'computed', 'source': None, 'args': []},
     'rho_prev': {'type': 'computed', 'source': None, 'args': []},
     'rho_eff_prev': {'type': 'computed', 'source': None, 'args': []},
     'dp_drho_prev': {'type': 'computed', 'source': None, 'args': []},
     'p_prev': {'type': 'computed', 'source': None, 'args': []},
     'rho_avg': {'type': 'computed', 'source': None, 'args': ['rho_prev']},
-    'dh_dt': {'type': 'computed', 'source': None, 'args': ['h_prev']},
 
     # OSS stabilization (computed inline in _update_oss_quad_fields)
     'a_vec_x': {'type': 'computed', 'source': None, 'args': ['jx']},
@@ -185,17 +181,15 @@ QUAD_FIELD_REGISTRY = {
 
     # Flux-capturing stabilization (computed inline in _update_fc_quad_fields)
     'fc_tau': {'type': 'computed', 'source': None,
-               'args': ['jx', 'jy', 'h', 'dh_dx', 'dh_dy', 'd_dx_jx',
+               'args': ['jx', 'jy', 'h', 'd_dx_h', 'd_dy_h', 'd_dx_jx',
                         'd_dy_jy', 'd_dx_theta', 'd_dy_theta', 'rho', 'rho_prev', 'theta_prev']},
 
-    # SUPG stabilization (computed inline in _update_supg_quad_fields)
+    # UPG stabilization (computed inline in _update_mass_upg_quad_fields)
     'f_x': {'type': 'computed', 'source': None, 'args': []},
     'f_y': {'type': 'computed', 'source': None, 'args': []},
 
-    # Reynolds mode: mean surface velocity, SUPG stabilization
-    # (computed inline in _update_reynolds_supg_quad_fields)
-    'U_m': {'type': 'computed', 'source': None, 'args': []},
-    'tau_supg': {'type': 'computed', 'source': None, 'args': []},
+    # Reynolds mode: UPG stabilization (computed inline in _update_reynolds_upg_quad_fields)
+    'tau_upg': {'type': 'computed', 'source': None, 'args': []},
 }
 
 
