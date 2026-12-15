@@ -21,7 +21,7 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 #
-"""GP kernels: the built-in Matérn kernel and user-defined kernels from a Python file.
+"""GP kernels: the built-in stationary kernels and user-defined kernels from a Python file.
 
 A kernel file is a Python module with two functions::
 
@@ -47,7 +47,17 @@ YAML input (per GP section)::
           file: kernels/my_kernel.py  # relative to the YAML file
           options: {periods: [4.3]}
 
-Without a ``kernel`` entry (or without ``file``), the built-in Matérn 3/2 kernel is used.
+Without a ``file``, a built-in stationary kernel is used, selected by ``type``:
+``matern32`` (default), ``matern52`` or ``squared_exponential`` (alias ``rbf``). With
+``ard: true`` (default), it has one lengthscale per input dimension (automatic relevance
+determination), with ``ard: false`` a single lengthscale for all inputs::
+
+    gp:
+      press:
+        kernel:
+          type: matern52
+          ard: false
+
 With ``warm_start: true``, every training after the first also starts from the previous
 hyperparameters, and the best fit is kept.
 
@@ -61,6 +71,7 @@ import shutil
 import warnings
 from copy import deepcopy
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any, Callable
 
 import jax.numpy as jnp
@@ -127,22 +138,60 @@ def feature_names(active_dims, num_extra_features: int = 0, derived_expressions=
 
 
 # ----------------------------------------------------------------------
-# Built-in kernel
+# Built-in kernels
 # ----------------------------------------------------------------------
-def matern32_init_params(ctx: KernelContext, X, Y, options: dict) -> dict:
-    """Unit amplitude, lengthscale 0.5 (normalized inputs) in every dimension."""
+def stationary_init_params(ctx: KernelContext, X, Y, options: dict, ard: bool = True) -> dict:
+    """Unit amplitude, lengthscale 0.5 (normalized inputs).
+
+    With ARD (automatic relevance determination) one lengthscale per input dimension,
+    else a single (scalar) lengthscale for all dimensions.
+    """
     return {
         "log_amp": jnp.log(1.),
-        "log_scale": jnp.log(jnp.ones(len(ctx.features)) * 0.5),
+        "log_scale": jnp.log(jnp.ones(len(ctx.features)) * 0.5) if ard else jnp.log(0.5),
     }
 
 
-def matern32_build_kernel(params: dict, ctx: KernelContext, options: dict):
-    """Anisotropic Matérn 3/2 kernel."""
-    return jnp.exp(params["log_amp"]) * transforms.Linear(
-        jnp.exp(-params["log_scale"]),
-        kernels.stationary.Matern32(distance=kernels.distance.L2Distance()),
-    )
+def _anisotropic(base):
+    """``build_kernel`` of a stationary kernel: amplitude * base(x / lengthscale).
+
+    The lengthscale is a vector (ARD) or a scalar (isotropic), see :func:`stationary_init_params`.
+    """
+    def build_kernel(params: dict, ctx: KernelContext, options: dict):
+        return jnp.exp(params["log_amp"]) * transforms.Linear(jnp.exp(-params["log_scale"]), base())
+    return build_kernel
+
+
+matern32_build_kernel = _anisotropic(lambda: kernels.stationary.Matern32(distance=kernels.distance.L2Distance()))
+matern32_build_kernel.__doc__ = "Matérn 3/2 kernel."
+matern52_build_kernel = _anisotropic(lambda: kernels.stationary.Matern52(distance=kernels.distance.L2Distance()))
+matern52_build_kernel.__doc__ = "Matérn 5/2 kernel."
+squared_exponential_build_kernel = _anisotropic(lambda: kernels.stationary.ExpSquared())
+squared_exponential_build_kernel.__doc__ = "Squared exponential (RBF) kernel."
+
+#: Built-in kernels: name -> (init_params, build_kernel)
+BUILTIN_KERNELS = {
+    'matern32': (stationary_init_params, matern32_build_kernel),
+    'matern52': (stationary_init_params, matern52_build_kernel),
+    'squared_exponential': (stationary_init_params, squared_exponential_build_kernel),
+}
+
+#: Alternative names of built-in kernels
+BUILTIN_ALIASES = {
+    'rbf': 'squared_exponential',
+    'se': 'squared_exponential',
+    'exp_squared': 'squared_exponential',
+}
+
+
+def builtin_kernel_name(name: str) -> str:
+    """Canonical name of a built-in kernel (resolves aliases, case-insensitive)."""
+    key = str(name).lower()
+    key = BUILTIN_ALIASES.get(key, key)
+    if key not in BUILTIN_KERNELS:
+        raise ValueError(f"Unknown built-in kernel '{name}' "
+                         f"(available: {', '.join(list(BUILTIN_KERNELS) + list(BUILTIN_ALIASES))})")
+    return key
 
 
 # ----------------------------------------------------------------------
@@ -159,6 +208,7 @@ class Kernel:
     build_kernel_func: Callable
     options: dict = field(default_factory=dict)
     warm_start: bool = False
+    ard: bool | None = None  # built-in kernels: one lengthscale per input (True) or one for all
     file: str | None = None
     sha256: str | None = None
 
@@ -245,9 +295,11 @@ def load_kernel(config: dict | None) -> Kernel:
     Parameters
     ----------
     config : dict or None
-        ``{'file': path or None, 'options': dict, 'warm_start': bool}``, optionally with the
-        ``sha256`` checksum the file must have (a warning if not). Without a file: the built-in
-        Matérn 3/2 kernel.
+        ``{'file': path or None, 'type': name or None, 'options': dict, 'warm_start': bool}``,
+        optionally with the ``sha256`` checksum the file must have (a warning if not). Without a
+        file: the built-in kernel ``type`` (``matern32``, ``matern52`` or ``squared_exponential``;
+        default ``matern32``), with one lengthscale per input if ``ard`` (default ``True``),
+        else one for all inputs.
 
     Returns
     -------
@@ -259,7 +311,11 @@ def load_kernel(config: dict | None) -> Kernel:
     path = config.get('file')
 
     if path is None:
-        return Kernel('matern32', matern32_init_params, matern32_build_kernel, options, warm_start=warm_start)
+        name = builtin_kernel_name(config.get('type') or 'matern32')
+        init_params, build_kernel = BUILTIN_KERNELS[name]
+        ard = bool(config.get('ard', True))
+        return Kernel(name, partial(init_params, ard=ard), build_kernel, options,
+                      warm_start=warm_start, ard=ard)
 
     if not os.path.isfile(path):
         raise FileNotFoundError(f"Kernel file not found: {path}")

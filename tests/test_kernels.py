@@ -31,6 +31,8 @@ import yaml
 
 from GaPFlow import Problem
 from GaPFlow.io import sanitize_kernel
+from tinygp import kernels, transforms
+
 from GaPFlow.models.kernels import _MODULE_CACHE, KernelContext, feature_names, load_kernel
 
 from test_inference import journal_bearing
@@ -74,6 +76,76 @@ def test_kernel_file_matches_builtin(tmp_path, fix_noise):
             np.testing.assert_allclose(b.history[key], a.history[key], rtol=1e-10)
         for x, y in zip(a._infer_mean_var(), b._infer_mean_var()):
             np.testing.assert_allclose(y, x, rtol=1e-10, atol=1e-14)
+
+
+@pytest.mark.parametrize('name, base', [
+    ('matern32', kernels.stationary.Matern32(distance=kernels.distance.L2Distance())),
+    ('matern52', kernels.stationary.Matern52(distance=kernels.distance.L2Distance())),
+    ('squared_exponential', kernels.stationary.ExpSquared()),
+])
+def test_builtin_kernel_types(name, base):
+    """Built-in kernels are amplitude * base(x / lengthscale)."""
+    ctx = KernelContext(('rho', 'h'), np.zeros(2), np.ones(2), 5)
+    spec = load_kernel(sanitize_kernel({'type': name}))
+    assert spec.name == name and spec.file is None
+    params = {'log_amp': jnp.log(2.), 'log_scale': jnp.log(jnp.array([0.5, 2.]))}
+    X = jnp.array([[0., 0.], [0.3, 1.], [1., -0.5]])
+    expected = 2. * transforms.Linear(jnp.array([2., 0.5]), base)
+    np.testing.assert_allclose(spec.build(params, ctx)(X), expected(X), rtol=1e-12)
+    starts = spec.init_params(ctx, X, None)
+    assert len(starts) == 1 and starts[0]['log_scale'].shape == (2,)
+
+
+def test_builtin_kernel_type_input():
+    assert sanitize_kernel({'type': 'RBF'})['type'] == 'squared_exponential'
+    assert load_kernel({'type': 'se'}).name == 'squared_exponential'
+    assert 'type' not in sanitize_kernel({})
+    with pytest.raises(ValueError, match='Unknown built-in kernel'):
+        sanitize_kernel({'type': 'matern12'})
+    with pytest.raises(ValueError, match='not both'):
+        sanitize_kernel({'type': 'matern52', 'file': MATERN_FILE})
+    assert sanitize_kernel({'ard': False})['ard'] is False
+    assert 'ard' not in sanitize_kernel({'file': MATERN_FILE})
+    with pytest.raises(ValueError, match='built-in kernels only'):
+        sanitize_kernel({'file': MATERN_FILE, 'ard': False})
+    with pytest.raises(TypeError, match='true or false'):
+        sanitize_kernel({'ard': 'no'})
+
+
+@pytest.mark.parametrize('name', ['matern32', 'matern52', 'squared_exponential'])
+def test_builtin_kernel_isotropic(name):
+    """Without ARD: one lengthscale for all inputs, same as ARD with equal lengthscales."""
+    ctx = KernelContext(('rho', 'h'), np.zeros(2), np.ones(2), 5)
+    X = jnp.array([[0., 0.], [0.3, 1.], [1., -0.5]])
+    iso = load_kernel(sanitize_kernel({'type': name, 'ard': False}))
+    ard = load_kernel(sanitize_kernel({'type': name}))
+    assert (iso.ard, ard.ard) == (False, True)
+    start = iso.init_params(ctx, X, None)[0]
+    assert jnp.shape(start['log_scale']) == ()
+    assert ard.init_params(ctx, X, None)[0]['log_scale'].shape == (2,)
+    params = {'log_amp': jnp.log(2.), 'log_scale': jnp.log(0.7)}
+    np.testing.assert_allclose(iso.build(params, ctx)(X),
+                               ard.build({**params, 'log_scale': jnp.log(jnp.full(2, 0.7))}, ctx)(X), rtol=1e-12)
+
+
+@pytest.mark.parametrize('name, ard', [('matern52', True), ('squared_exponential', True), ('matern32', False)])
+def test_builtin_kernel_type_active_learning(tmp_path, name, ard):
+    """The other built-in kernels (and isotropic ones) train and write the history (variance, lengthscales)."""
+    yml = journal_bearing(tmp_path / 'out').replace(
+        '    press:\n', f'    press:\n        kernel:\n            type: {name}\n            ard: {ard}\n', 1)
+    problem = run_steps(yml, steps=3)
+    assert problem.pressure.kernel_spec.name == name
+    assert problem.wall_stress_xz.kernel_spec.name == 'matern32'
+    assert problem.wall_stress_xz.kernel_spec.ard is True
+    history = {k: np.asarray(v, dtype=float) for k, v in problem.pressure.history.items() if k != 'step'}
+    assert np.all(np.isfinite(history['variance']))
+    assert np.all(np.isfinite(history['lengthscale_0']))
+    if not ard:
+        np.testing.assert_array_equal(history['lengthscale_0'], history['lengthscale_3'])
+        assert 'param_log_scale' in history and 'param_log_scale_0' not in history
+    with open(tmp_path / 'out' / 'config.yml') as f:
+        kernel = yaml.safe_load(f)['gp']['press']['kernel']
+    assert (kernel['type'], kernel['ard']) == (name, ard)
 
 
 def test_kernel_file_relative_to_yaml(tmp_path):
@@ -145,7 +217,7 @@ def test_feature_names():
 
 
 def test_kernel_input_errors(tmp_path):
-    assert sanitize_kernel(None) == {'file': None, 'options': {}, 'warm_start': False}
+    assert sanitize_kernel(None) == {'file': None, 'options': {}, 'warm_start': False, 'ard': True}
     assert load_kernel(None).name == 'matern32'
     with pytest.raises(FileNotFoundError):
         sanitize_kernel({'file': 'missing.py'}, base_dir=str(tmp_path))

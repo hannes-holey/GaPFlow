@@ -212,9 +212,12 @@ class GaussianProcessSurrogate:
     @property
     def kernel_lengthscale(self) -> JAXArray:
         """Scale of the linear input transform, i.e. inverse lengthscales (as written to the history),
-        of a kernel shaped like the built-in Matern; else NaN."""
+        of a kernel shaped like the built-in Matern; else NaN. One entry per input dimension, also
+        for an isotropic kernel (``ard: false``)."""
         parts = self._amplitude_and_transform
-        return jnp.full(len(self.active_dims), jnp.nan) if parts is None else parts[1].scale
+        if parts is None:
+            return jnp.full(len(self.active_dims), jnp.nan)
+        return jnp.broadcast_to(parts[1].scale, (len(self.active_dims),))
 
     @property
     def kernel_context(self) -> KernelContext:
@@ -351,7 +354,8 @@ class GaussianProcessSurrogate:
         """Print summary of optimization results."""
 
         msg = f"# Objective    : {self.objective:.5g}\n"
-        msg += f"# Kernel       : {self.kernel_spec.name}\n"
+        ard = {True: ' (ARD)', False: ' (isotropic)'}.get(self.kernel_spec.ard, '')
+        msg += f"# Kernel       : {self.kernel_spec.name}{ard}\n"
         msg += "# Hyperparam   : \n"
         for name, value in params.items():
             values = ' '.join(f'{v:.5f}' for v in jnp.atleast_1d(value))
