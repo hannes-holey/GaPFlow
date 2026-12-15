@@ -46,6 +46,7 @@ html_theme = 'sphinx_book_theme'
 nb_execution_raise_on_error = True
 nb_execution_show_tb = True
 nb_execution_timeout = 3600
+nb_execution_excludepatterns = ['exercises/tasks/*']
 nb_merge_streams = True
 
 # Silence the kernel's "running over TCP without encryption" warning.

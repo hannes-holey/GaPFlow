@@ -831,7 +831,10 @@ class Problem:
                 self.wall_stress_yz.save_state()
                 history_to_csv(os.path.join(self.outdir, 'gp_yz.csv'), self.wall_stress_yz.history)
 
-        if self.prop['elastic']['enabled']:
+        gap_moves = (self.prop['elastic']['enabled']
+                     or self.topo.force_balance
+                     or (self.fem_solver is not None and self.fem_solver['physics']['squeeze']))
+        if gap_moves:
             self.topofile = FileIONetCDF(self.topofilename, open_mode='append')
             self.topofile.register_field_collection(self.fc, field_names=['topography'])
             self.topofile.append_frame().write()

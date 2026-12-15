@@ -14,6 +14,7 @@
    quickstart
    visualization
    ./tutorials/index
+   ./exercises/index
    ./api/index
    Github repository <https://github.com/hannes-holey/hans>
 
