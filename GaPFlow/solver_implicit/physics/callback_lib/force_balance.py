@@ -96,7 +96,7 @@ class ForceBalance:
         a = self.relaxation_factor
         h = ctx.fields.get_field('h')
         local = (1 - a) / a * float(np.max(np.abs(h - self._h_old) / h))
-        return self.domain._mpi_comm.allreduce(local, op=MPI.MAX)
+        return self.domain.comm.allreduce(local, op=MPI.MAX)
 
     def _update(self, ctx: "CallbackContext") -> None:
         log = print if self.domain.rank == 0 else lambda *args: None
@@ -104,8 +104,8 @@ class ForceBalance:
             log(f"  [ForceBalance] on hold: h_discrepancy={self.h_discrepancy:.3e} > tol={self.hold_tol:.3e}")
             return
 
-        fields, comm = ctx.fields, self.domain._mpi_comm
-        dA = self.domain.grid['dx'] * self.domain.grid['dy']
+        fields, comm = ctx.fields, self.domain.comm
+        dA = self.domain.dx * self.domain.dy
         p = np.maximum(fields.get_field('p_zz'), 0.) - self.ambient_pressure
         force = comm.allreduce(float(np.sum(p)) * dA, op=MPI.SUM)
         h_min = comm.allreduce(float(np.min(fields.get_field('h'))), op=MPI.MIN)

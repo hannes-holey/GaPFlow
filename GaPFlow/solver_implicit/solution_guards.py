@@ -27,23 +27,23 @@ import numpy as np
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from .solver_implicit import ImplicitSolver
+    from .solver import FEMSolver
 
 THETA_MAX = 0.90
 P_REFORM_BUMP = 1.0e-3
 
 
-def _clamp_pressure(q: np.ndarray, solver: "ImplicitSolver") -> np.ndarray:
+def _clamp_pressure(q: np.ndarray, solver: "FEMSolver") -> np.ndarray:
     p = solver._sol_slices['p']
-    p_cav = float(solver.problem.prop['p_cav'])
+    p_cav = solver.fields.get_nodal_sol_val('p_cav')
     q[p] = np.maximum(q[p], p_cav)
     return q
 
 
-def _clamp_theta(q: np.ndarray, solver: "ImplicitSolver") -> np.ndarray:
+def _clamp_theta(q: np.ndarray, solver: "FEMSolver") -> np.ndarray:
     p = solver._sol_slices['p']
     theta = solver._sol_slices['theta']
-    p_cav = float(solver.problem.prop['p_cav'])
+    p_cav = solver.fields.get_nodal_sol_val('p_cav')
     theta_min = np.finfo(float).eps
 
     th_raw = q[theta]
@@ -55,11 +55,11 @@ def _clamp_theta(q: np.ndarray, solver: "ImplicitSolver") -> np.ndarray:
     return q
 
 
-def clamp_solution(q: np.ndarray, solver: "ImplicitSolver") -> np.ndarray:
+def clamp_solution(q: np.ndarray, solver: "FEMSolver") -> np.ndarray:
     """Enforce p >= p_cav and 0 <= theta <= THETA_MAX, with a singularity
     guard at (p - p_cav, theta) = (0, 0): theta is bumped (cavitated branch),
     or p if the update drove theta negative (reformation, full-film branch)."""
-    if solver.cavitation:
+    if 'theta' in solver.variables:
         q = _clamp_pressure(q, solver)
         q = _clamp_theta(q, solver)
     return q

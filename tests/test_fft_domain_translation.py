@@ -50,7 +50,7 @@ def make_grid(Nx, Ny, periodic_x, periodic_y):
     bc_type_x = 'P' if periodic_x else 'D'
     bc_type_y = 'P' if periodic_y else 'D'
     return {
-        'Nx': Nx, 'Ny': Ny,
+        'Nx': Nx, 'Ny': Ny, 'Lx': 1., 'Ly': 1.,
         'bc_xW': [bc_type_x] * 3,
         'bc_xE': [bc_type_x] * 3,
         'bc_yS': [bc_type_y] * 3,
@@ -82,7 +82,7 @@ GRID_CASES = [
 def test_fft_grid_size(Nx, Ny, px, py, Nx_fft_exp, Ny_fft_exp):
     """Verify FFT grid size matches expected values for each periodicity."""
     grid = make_grid(Nx, Ny, px, py)
-    decomp = DomainDecomposition(grid)
+    decomp = DomainDecomposition.from_grid(grid)
     fft_trans = FFTDomainTranslation(decomp)
 
     assert fft_trans.Nx_fft == Nx_fft_exp, f"Nx_fft: {fft_trans.Nx_fft} != {Nx_fft_exp}"
@@ -95,7 +95,7 @@ def test_roundtrip(Nx, Ny, px, py, _, __):
     """Verify embed followed by extract recovers original data."""
     comm = MPI.COMM_WORLD
     grid = make_grid(Nx, Ny, px, py)
-    decomp = DomainDecomposition(grid)
+    decomp = DomainDecomposition.from_grid(grid)
     fft_trans = FFTDomainTranslation(decomp)
 
     # Create test data on GaPFlow domain (local subdomain)
@@ -124,19 +124,19 @@ def test_roundtrip(Nx, Ny, px, py, _, __):
 def test_fft_grid_size_periodicity():
     """Verify FFT grid sizes are set correctly based on periodicity."""
     grid_pp = make_grid(16, 16, True, True)
-    fft_pp = FFTDomainTranslation(DomainDecomposition(grid_pp))
+    fft_pp = FFTDomainTranslation(DomainDecomposition.from_grid(grid_pp))
     assert fft_pp.Nx_fft == 16 and fft_pp.Ny_fft == 16
 
     grid_pd = make_grid(16, 16, True, False)
-    fft_pd = FFTDomainTranslation(DomainDecomposition(grid_pd))
+    fft_pd = FFTDomainTranslation(DomainDecomposition.from_grid(grid_pd))
     assert fft_pd.Nx_fft == 16 and fft_pd.Ny_fft == 31
 
     grid_dp = make_grid(16, 16, False, True)
-    fft_dp = FFTDomainTranslation(DomainDecomposition(grid_dp))
+    fft_dp = FFTDomainTranslation(DomainDecomposition.from_grid(grid_dp))
     assert fft_dp.Nx_fft == 31 and fft_dp.Ny_fft == 16
 
     grid_dd = make_grid(16, 16, False, False)
-    fft_dd = FFTDomainTranslation(DomainDecomposition(grid_dd))
+    fft_dd = FFTDomainTranslation(DomainDecomposition.from_grid(grid_dd))
     assert fft_dd.Nx_fft == 32 and fft_dd.Ny_fft == 32
 
 
@@ -168,7 +168,7 @@ def test_exchange_plan_x_offsets(Nx, Ny, px, py):
     x_start + x_size must not exceed Nx.
     """
     grid = make_grid(Nx, Ny, px, py)
-    decomp = DomainDecomposition(grid)
+    decomp = DomainDecomposition.from_grid(grid)
     fft_trans = FFTDomainTranslation(decomp)
 
     for other_rank, info in fft_trans.recv_map.items():
@@ -191,7 +191,7 @@ def test_embed_global_content(Nx, Ny, px, py):
     For non-periodic directions, rows/columns beyond Nx/Ny must be zero (padding).
     """
     grid = make_grid(Nx, Ny, px, py)
-    decomp = DomainDecomposition(grid)
+    decomp = DomainDecomposition.from_grid(grid)
     fft_trans = FFTDomainTranslation(decomp)
 
     # Build a global reference field: value at (i, j) = i * Ny + j (unique per cell)
@@ -241,7 +241,7 @@ def test_roundtrip_global_consistency(Nx, Ny, px, py):
     data is correctly scattered to FFT stripes and gathered back.
     """
     grid = make_grid(Nx, Ny, px, py)
-    decomp = DomainDecomposition(grid)
+    decomp = DomainDecomposition.from_grid(grid)
     fft_trans = FFTDomainTranslation(decomp)
 
     # Use globally unique values so any misplacement is detectable

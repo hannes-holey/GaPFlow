@@ -206,7 +206,6 @@ def sanitize_options(d):
     out['output_plots'] = bool(d.get('output_plots', False))
 
     # Residual analysis option (only applies to the implicit solver)
-    out['residual_analysis'] = bool(d.get('residual_analysis', False))
 
     print_dict(out)
 
@@ -730,9 +729,9 @@ def sanitize_fem_solver(d):
         'oss_alpha': float(stab.get('oss_factor', stab.get('oss_alpha', 1.0))),
         'fc': bool(stab.get('fc', False)),
         'fc_beta': float(stab.get('fc_beta', 0.7)),
-        'mass_supg': bool(stab.get('upg', stab.get('mass_supg', False))),
-        'mass_supg_factor': float(stab.get('upg_factor', stab.get('mass_supg_factor', 1.0))),
-        'mass_supg_type': str(stab.get('mass_supg_type', 'flux')),
+        'upg': bool(stab.get('upg', stab.get('mass_supg', False))),
+        'upg_factor': float(stab.get('upg_factor', stab.get('mass_supg_factor', 1.0))),
+        'upg_type': str(stab.get('upg_type', stab.get('mass_supg_type', 'flux'))),
     }
 
     if 'p_init' in d:

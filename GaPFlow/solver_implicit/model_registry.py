@@ -192,6 +192,7 @@ class ModelRegistry:
         """
         if not pointwise:
             self.store.add_nodal_output(key)
+        self.models.pop(key, None)  # the order of evaluation follows the order of the calls
         self.models[key] = LinkedModel(key, fn, differentiate, differentiation_type, fd_eps, relaxation_factor,
                                        apply_relaxation_to_gradient, pointwise, layout, update)
 
@@ -309,11 +310,11 @@ class ModelRegistry:
         model = self.models[key]
         return model.evaluate([self.store.get(arg, loc) for arg in model.args])
 
-    def node_values(self, name: str) -> 'NDArray | None':
-        """Output `name` evaluated at the Q1 nodes, None if no model provides it."""
-        for key, model in self.models.items():
-            if name in model.output_keys:
-                return self.evaluate(key, 'node')[name]
+    def provider(self, name: str) -> Optional[LinkedModel]:
+        """Pointwise model with the output `name`, None if there is none."""
+        for model in self.models.values():
+            if model.pointwise and name in model.output_keys:
+                return model
         return None
 
     # =========================================================================

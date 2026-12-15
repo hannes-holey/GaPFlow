@@ -39,7 +39,7 @@ import numpy as np
 import pytest
 
 from GaPFlow.problem import Problem
-from GaPFlow.solver_implicit.solver_implicit import ImplicitSolver
+from GaPFlow.solver_implicit.solver import FEMSolver
 from GaPFlow.solver_implicit.physics.term_lib import hans, shared
 
 # =============================================================================
@@ -147,20 +147,20 @@ TERMS = [
 # Helpers
 # =============================================================================
 
-def _make_solver() -> ImplicitSolver:
+def _make_solver() -> FEMSolver:
     problem = Problem.from_string(CONFIG)
     problem._pre_run()
     return problem.solver
 
 
-def _set_and_sync(solver: ImplicitSolver, q: np.ndarray) -> None:
+def _set_and_sync(solver: FEMSolver, q: np.ndarray) -> None:
     solver.update_q_nodal(q)
     solver.update_quad()
 
 
-def _init_state(solver: ImplicitSolver) -> None:
+def _init_state(solver: FEMSolver) -> None:
     """Set up a solution state that exercises every term group at once."""
-    p_cav = float(solver.problem.prop['p_cav'])
+    p_cav = solver.fields.get_field('p_cav').flat[0]
     theta_eps = np.finfo(float).eps
     q = solver.get_q_nodal().copy()
 
@@ -192,21 +192,21 @@ def _init_state(solver: ImplicitSolver) -> None:
 
     _set_and_sync(solver, q)
 
-    h_prev = solver.quad_mgr.qf('h_prev')
+    h_prev = solver.fields.qf('h_prev')
     h_prev[:] *= 0.9
 
 
 _REF_SCALE = {'p': 1e5, 'jx': 1e3, 'jy': 1e3, 'theta': 1.0}
 
 
-def _ref_scale_per_dof(solver: ImplicitSolver) -> np.ndarray:
+def _ref_scale_per_dof(solver: FEMSolver) -> np.ndarray:
     ref = np.empty(solver.res_size)
     for var in solver.variables:
         ref[solver._sol_slices[var]] = _REF_SCALE[var]
     return ref
 
 
-def compute_fd_jacobian(solver: ImplicitSolver, eps: float = 1e-4) -> np.ndarray:
+def compute_fd_jacobian(solver: FEMSolver, eps: float = 1e-4) -> np.ndarray:
     """Central finite difference Jacobian of get_R_ w.r.t. nodal DOFs."""
     q0 = solver.get_q_nodal().copy()
     n = len(q0)
@@ -236,13 +236,13 @@ def rel_err(M_anal: np.ndarray, M_fd: np.ndarray) -> float:
     return np.linalg.norm(M_anal - M_fd) / (np.linalg.norm(M_fd) + 1e-15)
 
 
-def solver_terms(solver: ImplicitSolver, termdef) -> list:
+def solver_terms(solver: FEMSolver, termdef) -> list:
     """The solver's own `Term` objects of a `TermDef`."""
     names = {t.name for t in termdef.terms}
     return [t for t in solver.terms if t.name in names]
 
 
-def _check_term(solver: ImplicitSolver, term) -> None:
+def _check_term(solver: FEMSolver, term) -> None:
     all_terms = solver.assembly.assembly_terms
     try:
         solver.assembly.assembly_terms = solver_terms(solver, term)
@@ -279,7 +279,7 @@ def test_jacobian(solver, term):
 # Dev utility (not run by pytest)
 # =============================================================================
 
-def compare_matrices(solver: ImplicitSolver, term, block: str,
+def compare_matrices(solver: FEMSolver, term, block: str,
                      eps: float = 1e-4, fmt: str = '11.2e') -> None:
     """Print analytic and FD Jacobian side-by-side for one term, one dep-var block."""
     all_terms = solver.assembly.assembly_terms

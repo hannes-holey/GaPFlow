@@ -32,8 +32,7 @@ import numpy.typing as npt
 from .elements import TaylorHoodQ2Q1
 from .grid_index import GridIndexManager
 from .global_matrix import field_to_global
-from .fieldspec import FieldSpec
-from .terms import H_KEYS
+from .terms import Dof, H_KEYS
 
 NDArray = npt.NDArray[np.floating]
 IntArray = npt.NDArray[np.signedinteger]
@@ -57,7 +56,7 @@ class AssemblyTemplate:
 
 
 # Residual, Variable
-BLOCK = (('P1', 'P1'), ('P1', 'P2'), ('P2', 'P1'), ('P2', 'P2'))
+BLOCK = (('Q1', 'Q1'), ('Q1', 'Q2'), ('Q2', 'Q1'), ('Q2', 'Q2'))
 
 
 class Assembly:
@@ -67,10 +66,8 @@ class Assembly:
     ----------
     grid_idx : GridIndexManager
     element : TaylorHoodQ2Q1
-    var_specs : list of FieldSpec
-        Active variables in block order.
-    res_specs : list of FieldSpec
-        Active residuals in block order.
+    dofs : list of Dof
+        Active degrees of freedom in block order.
     terms : list of Term
         All terms (including diagnostic).
     """
@@ -78,33 +75,27 @@ class Assembly:
     def __init__(self,
                  grid_idx: GridIndexManager,
                  element: TaylorHoodQ2Q1,
-                 var_specs: List[FieldSpec],
-                 res_specs: List[FieldSpec],
+                 dofs: List[Dof],
                  terms: list,
                  ) -> None:
 
         self.grid_idx = grid_idx
         self.element = element
-        self.var_specs = var_specs
-        self.res_specs = res_specs
         self.assembly_terms = [t for t in terms if t.res != 'diagnostic']
 
-        # Convenience views derived from specs — single source of truth
-        self.variables = [s.name for s in var_specs]
-        self.residuals = [s.name for s in res_specs]
-        self.var_to_grid = {s.name: s.grid for s in var_specs}
-        self.res_to_grid = {s.name: s.grid for s in res_specs}
-        self.var_spec = {s.name: s for s in var_specs}
-        self.res_spec = {s.name: s for s in res_specs}
-        self.p1_factor = sum(1 for s in var_specs if s.grid == 'P1')
-        self.p2_factor = sum(1 for s in var_specs if s.grid == 'P2')
+        self.variables = [d.key for d in dofs]
+        self.residuals = [d.res for d in dofs]
+        self.var_to_grid = {d.key: d.grid for d in dofs}
+        self.res_to_grid = {d.res: d.grid for d in dofs}
+        self.p1_factor = sum(1 for d in dofs if d.grid == 'Q1')
+        self.p2_factor = sum(1 for d in dofs if d.grid == 'Q2')
 
         # Ordered list of all (res, var) block combinations
         # holds block-specific info: 'res_grid', 'var_grid', 'nnz_idx_start', 'nb_nnz'
         self.block_order = {
-            (rs.name, vs.name): {'res_grid': rs.grid, 'var_grid': vs.grid}
-            for rs in res_specs
-            for vs in var_specs
+            (row.res, col.key): {'res_grid': row.grid, 'var_grid': col.grid}
+            for row in dofs
+            for col in dofs
         }
 
         # Build block-wise nnz list (inner_pts, contrib_pts) -> block-nnz
@@ -158,14 +149,14 @@ class Assembly:
 
             for origin in stencil[3].keys():
 
-                if res == 'P1' and origin != (0, 0):  # only use origin (0, 0) for P1 residuals
+                if res == 'Q1' and origin != (0, 0):  # only use origin (0, 0) for P1 residuals
                     continue
 
-                if var == 'P2':
+                if var == 'Q2':
                     stencil[idx][origin] = stencil[3][origin]  # use all
                     continue
 
-                # var = 'P1', filter for even-even
+                # var = 'Q1', filter for even-even
                 points = stencil[3][origin]
                 stencil[idx][origin] = np.empty((0, 2), dtype=np.int32)
                 for point in points:
@@ -218,13 +209,13 @@ class Assembly:
                 nx = pts[:, 0] + dx
                 ny = pts[:, 1] + dy
 
-                if var_grid == 'P2':
+                if var_grid == 'Q2':
                     contrib = m_padded_P2[nx, ny]
                 else:
                     contrib = m_padded_P1[nx // 2, ny // 2]
 
                 valid = contrib >= 0
-                if res_grid == 'P2':
+                if res_grid == 'Q2':
                     inner_list.append(idx[valid])
                 else:
                     inner_list.append(m_padded_P1[pts[valid, 0] // 2, pts[valid, 1] // 2])
@@ -264,8 +255,10 @@ class Assembly:
             inner_pts_global_idx = self.apply_l2g(rg, inner_pts)
             contrib_pts_global_idx = self.apply_l2g(vg, contrib_pts)
 
-            global_rows = field_to_global(inner_pts_global_idx, self.res_spec[res], self.grid_idx, self.p1_factor, self.p2_factor)
-            global_cols = field_to_global(contrib_pts_global_idx, self.var_spec[var], self.grid_idx, self.p1_factor, self.p2_factor)
+            global_rows = field_to_global(inner_pts_global_idx, rg, self.residuals.index(res), self.grid_idx,
+                                          self.p1_factor, self.p2_factor)
+            global_cols = field_to_global(contrib_pts_global_idx, vg, self.variables.index(var), self.grid_idx,
+                                          self.p1_factor, self.p2_factor)
             self.nnz_global_rows = np.concatenate([self.nnz_global_rows, global_rows])
             self.nnz_global_cols = np.concatenate([self.nnz_global_cols, global_cols])
 
@@ -275,7 +268,7 @@ class Assembly:
 
     def apply_l2g(self, grid_type: str, local_indices: IntArray) -> IntArray:
         """Apply local-to-global mapping for the given grid type."""
-        if grid_type == 'P2':
+        if grid_type == 'Q2':
             return self.grid_idx.l2g_list_P2[local_indices]
         else:
             return self.grid_idx.l2g_list_P1[local_indices]
@@ -326,13 +319,13 @@ class Assembly:
         ordered by the inner node indices.
         """
         rows = []
-        for spec in self.res_specs:
+        for i, grid in enumerate(self.res_to_grid.values()):
             nb_inner = (self.grid_idx.Nx_P2_inner * self.grid_idx.Ny_P2_inner
-                        if spec.grid == 'P2'
+                        if grid == 'Q2'
                         else self.grid_idx.Nx_P1_inner * self.grid_idx.Ny_P1_inner)
 
-            global_field_indices = self.apply_l2g(spec.grid, np.arange(nb_inner, dtype=np.int32))
-            rows.append(field_to_global(global_field_indices, spec, self.grid_idx, self.p1_factor, self.p2_factor))
+            global_field_indices = self.apply_l2g(grid, np.arange(nb_inner, dtype=np.int32))
+            rows.append(field_to_global(global_field_indices, grid, i, self.grid_idx, self.p1_factor, self.p2_factor))
 
         self.rhs_global_rows: IntArray = np.concatenate(rows)
 
@@ -346,7 +339,7 @@ class Assembly:
         offset = 0
         for res in self.residuals:
             n = (self.grid_idx.Nx_P2_inner * self.grid_idx.Ny_P2_inner
-                 if self.res_to_grid[res] == 'P2'
+                 if self.res_to_grid[res] == 'Q2'
                  else self.grid_idx.Nx_P1_inner * self.grid_idx.Ny_P1_inner)
             self._res_slices[res] = slice(offset, offset + n)
             offset += n
@@ -355,25 +348,13 @@ class Assembly:
         offset = 0
         for var in self.variables:
             n = (self.grid_idx.Nx_P2_inner * self.grid_idx.Ny_P2_inner
-                 if self.var_to_grid[var] == 'P2'
+                 if self.var_to_grid[var] == 'Q2'
                  else self.grid_idx.Nx_P1_inner * self.grid_idx.Ny_P1_inner)
             self._sol_slices[var] = slice(offset, offset + n)
             offset += n
 
     def _build_scaling_indices(self) -> None:
-        """Build index arrays mapping each nnz / rhs entry to its variable/residual index.
-
-        These are needed by scaling.build_scaling for per-variable/residual scaling.
-        """
-        var_idx_list = []
-        res_idx_list = []
-        for (res, var), block in self.block_order.items():
-            nb_nnz = block['nb_nnz']
-            var_idx_list.append(np.full(nb_nnz, self.variables.index(var), dtype=np.int32))
-            res_idx_list.append(np.full(nb_nnz, self.residuals.index(res), dtype=np.int32))
-        self.var_block_idx: IntArray = np.concatenate(var_idx_list)
-        self.res_block_idx: IntArray = np.concatenate(res_idx_list)
-
+        """Build index array mapping each rhs entry to its residual index, see `scaling.py`."""
         rhs_idx_list = []
         for i, res in enumerate(self.residuals):
             nb_inner = self._res_slices[res].stop - self._res_slices[res].start
@@ -501,7 +482,7 @@ class Assembly:
         n_var = Q1.nodes_per_element
         n_quad = self.element.Quadrature.nb_points
 
-        elem_res = self.element.Q1 if self.res_to_grid[res] == 'P1' else self.element.Q2
+        elem_res = self.element.Q1 if self.res_to_grid[res] == 'Q1' else self.element.Q2
 
         n_res = elem_res.nodes_per_element
         n_entries_per_quad = n_res * n_var
@@ -547,8 +528,8 @@ class Assembly:
         """
         res_grid, var_grid = self.res_to_grid[res], self.var_to_grid[var]
 
-        res_element = self.element.Q1 if res_grid == 'P1' else self.element.Q2
-        var_element = self.element.Q1 if var_grid == 'P1' else self.element.Q2
+        res_element = self.element.Q1 if res_grid == 'Q1' else self.element.Q2
+        var_element = self.element.Q1 if var_grid == 'Q1' else self.element.Q2
 
         nodes_res = res_element.nodes_per_element
         nodes_var = var_element.nodes_per_element
@@ -603,8 +584,8 @@ class Assembly:
         FROM_Q2 = self.grid_idx.sq_FROM_padded_P2(var)  # (n_sq, 9)
         FROM_Q1 = self.grid_idx.sq_FROM_padded_P1(var)  # (n_sq, 4)
 
-        res_sq_to_nodes = TO_Q1 if self.res_to_grid[res] == 'P1' else TO_Q2  # (n_sq, nodes_res)
-        var_sq_to_nodes = FROM_Q1 if self.var_to_grid[var] == 'P1' else FROM_Q2  # (n_sq, nodes_var)
+        res_sq_to_nodes = TO_Q1 if self.res_to_grid[res] == 'Q1' else TO_Q2  # (n_sq, nodes_res)
+        var_sq_to_nodes = FROM_Q1 if self.var_to_grid[var] == 'Q1' else FROM_Q2  # (n_sq, nodes_var)
 
         n_sq, nodes_res = res_sq_to_nodes.shape
         nodes_var = var_sq_to_nodes.shape[1]
@@ -683,7 +664,7 @@ class Assembly:
         """
         res_grid = self.res_to_grid[res]
 
-        res_element = self.element.Q1 if res_grid == 'P1' else self.element.Q2
+        res_element = self.element.Q1 if res_grid == 'Q1' else self.element.Q2
 
         nodes_res = res_element.nodes_per_element
 
@@ -719,8 +700,8 @@ class Assembly:
         TO_Q1 = self.grid_idx.sq_TO_inner_P1  # (n_sq, 4)
         n_sq = self.grid_idx.nb_sq
 
-        res_sq_to_nodes = TO_Q1 if self.res_to_grid[res] == 'P1' else TO_Q2
-        res_element = self.element.Q1 if self.res_to_grid[res] == 'P1' else self.element.Q2
+        res_sq_to_nodes = TO_Q1 if self.res_to_grid[res] == 'Q1' else TO_Q2
+        res_element = self.element.Q1 if self.res_to_grid[res] == 'Q1' else self.element.Q2
 
         nb_nnz = n_sq * res_element.nodes_per_element
         nnz = np.empty((nb_nnz), dtype=np.int32)

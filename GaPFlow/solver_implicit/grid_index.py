@@ -30,7 +30,7 @@ import numpy.typing as npt
 
 if TYPE_CHECKING:
     from ..parallel import DomainDecomposition
-    from .solver_implicit import ImplicitSolver
+    from .boundary import BoundaryConditions
 
 NDArray = npt.NDArray[np.floating]
 IntArray = npt.NDArray[np.signedinteger]
@@ -43,17 +43,16 @@ class GridIndexManager:
     ----------
     decomp : DomainDecomposition
         Must have been initialised with solver='fem'.
-    variables : list of str
-        Ordered variable names, e.g. ['rho', 'jx', 'jy']. Used to look up
-        per-variable BC types.
+    bcs : BoundaryConditions
+        Used to look up per-variable BC types.
     """
 
     def __init__(self,
                  decomp: "DomainDecomposition",
-                 fem_solver: "ImplicitSolver"):
+                 bcs: "BoundaryConditions"):
 
         self.decomp = decomp
-        self.fem_solver = fem_solver
+        self.bcs = bcs
 
         # node counts
         Nx_P1, Ny_P1 = decomp.nb_subdomain_grid_pts
@@ -86,9 +85,7 @@ class GridIndexManager:
 
     def is_neumann(self, side: str, var: str) -> bool:
         """Check if a variable has Neumann BC on a given side."""
-
-        idx = self.fem_solver.variables.index(var)
-        return self.fem_solver.bc_specs[idx].get_bc_type(side) == 'N'
+        return self.bcs.is_neumann(var, side)
 
     # ======================================================================
     # P1 index masks

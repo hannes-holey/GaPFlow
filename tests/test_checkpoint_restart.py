@@ -192,7 +192,7 @@ def test_round_trip(path):
     control.set_state({'phase': 'bisect', 'step': 1e-8, 'last_residual_sign': -1., 'sum_alpha': 2.5,
                        'converged': True})
     problem.load_control.h_discrepancy = 0.3
-    problem.step, problem.simtime = 7, 0.7
+    problem.solver.step, problem.solver.t = 7, 0.7
     problem.residual_buffer.extend([0.1, 0.2])
     problem.save_state(path)
 

@@ -28,13 +28,16 @@ from .grid_index import GridIndexManager
 
 
 def field_to_global(field_idx,
-                    spec,
+                    grid: str,
+                    dof_idx: int,
                     grid_index: GridIndexManager,
                     p1_factor: int = 1,
                     p2_factor: int = 2,
                     ):
     """Computes the unique global node index.
 
+    grid : grid of the DOF, 'Q1' or 'Q2'.
+    dof_idx : position of the DOF in the block order.
     p1_factor : number of active P1-grid DOF slots per P1 node.
     p2_factor : number of active P2-grid DOF slots per P2 node (2 for jx+jy;
         0 when no P2 variable is active, e.g. the scalar Reynolds equation).
@@ -44,7 +47,7 @@ def field_to_global(field_idx,
     Nx_global_p = decomp.nb_domain_grid_pts[0]
     Nx_global_P2 = decomp.nb_domain_grid_pts_P2[0]
 
-    if spec.grid == 'P1':
+    if grid == 'Q1':
         y_p, x_p = np.divmod(field_idx, Nx_global_p)
         y_P2, x_P2 = 2 * y_p, 2 * x_p
     else:
@@ -53,7 +56,7 @@ def field_to_global(field_idx,
     nb_nodes_cur_row = _get_nb_nodes_cur_row(x_P2, y_P2, p1_factor, p2_factor)
     nb_nodes_block_below = _get_nb_nodes_block_below(y_P2, Nx_global_P2, Nx_global_p, p1_factor, p2_factor)
 
-    return nb_nodes_block_below + nb_nodes_cur_row + spec.idx
+    return nb_nodes_block_below + nb_nodes_cur_row + dof_idx
 
 
 def _get_nb_nodes_cur_row(x_P2, y_P2, p1_factor, p2_factor):

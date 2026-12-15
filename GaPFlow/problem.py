@@ -25,7 +25,6 @@
 #
 import os
 import io
-import inspect
 import numpy as np
 from copy import deepcopy
 from collections import deque
@@ -36,7 +35,7 @@ from .parallel import DomainDecomposition, MPI
 from typing import Self, Type
 import numpy.typing as npt
 
-from . import __version__
+from . import __version__, implicit_output, implicit_setup
 from .db import Database
 from .topography import Topography
 from .io import read_yaml_input, write_yaml, create_output_directory, history_to_csv
@@ -82,7 +81,7 @@ class Problem:
                  numerics: dict,
                  prop: dict,
                  geo: dict,
-                 fem_solver: dict,
+                 fem_config: dict,
                  energy_spec: dict,
                  gp: dict | None = None,
                  database: Database | None = None,
@@ -103,8 +102,8 @@ class Problem:
             Material properties.
         geo : dict
             Geometry settings.
-        fem_solver : dict
-            FEM solver settings.
+        fem_config : dict
+            FEM solver settings (YAML section `implicit_solver`).
         energy_spec : dict
             Energy equation settings.
         gp : dict or None
@@ -129,35 +128,35 @@ class Problem:
         self.numerics = numerics
         self.geo = geo
         self.prop = prop
-        self.fem_solver = fem_solver
+        self.fem_config = fem_config
         self.energy_spec = energy_spec
         self.force_balance = force_balance
 
         # Callback functions called after each time step
         self._callbacks = []
 
-        # BC callback functions: {var_name: {boundary: callback}}
-        self._bc_callbacks = {}
-
         # Initialize domain decomposition and field collection
-        self.decomp = DomainDecomposition(grid, numerics)
+        self.decomp = DomainDecomposition.from_grid(grid, numerics)
         self.fc = self.decomp.fc
 
-        # Initialize solver
+        # Initialize solver. `solver` is the explicit or the implicit one, `fem_solver` only the implicit one
+        self.fem_solver = None
+        self.load_control = None
         if self.numerics['solver'] == 'explicit':
             from .solver_explicit.solver_explicit import ExplicitSolver
             self.solver = ExplicitSolver(self)
         elif self.numerics['solver'] == 'fem':
-            from .solver_implicit.solver_implicit import ImplicitSolver
-            self.solver = ImplicitSolver(self.fem_solver, self)
+            from .solver_implicit.solver import FEMSolver
+            self.solver = self.fem_solver = FEMSolver(self.decomp, self.fem_config)
+            implicit_setup.add_equations(self)
 
-        # Solution field
+        # Solution field, one row per entry of `solution_keys`
+        variables = self.fem_solver.variables if self.fem_solver is not None else ['jx', 'jy']
+        self.solution_keys = ['rho'] + [name for name in variables if name != 'p']
         self.step = None
         self.simtime = 0.
-        self.__field = self.fc.real_field('solution', (self.solver.nb_sol,))
-        self._initialize(rho_init=prop['rho_init'],
-                         U_bot=geo['U_bot'], V_bot=geo['V_bot'],
-                         U_top=geo['U_top'], V_top=geo['V_top'])
+        self.__field = self.fc.real_field('solution', (len(self.solution_keys),))
+        self._initialize()
 
         # Initialize extra field (only allocate if extra data is actually present).
         if database is not None:
@@ -199,17 +198,19 @@ class Problem:
                                force_balance=force_balance, solver=self.numerics['solver'])
 
         if self.numerics['solver'] == 'fem':
-            from .implicit_setup import add_force_balance, add_gap_fields
-            add_gap_fields(self, self.solver.fields)
-            self.load_control = add_force_balance(self, self.solver)
+            implicit_setup.add_fields(self)
+            implicit_setup.add_models(self)
+            implicit_setup.set_conditions(self)
+            implicit_setup.add_callbacks(self)
+            self.load_control = implicit_setup.add_force_balance(self)
 
-        self.bEnergy = (self.numerics['solver'] == 'fem' and self.fem_solver['equations']['energy'])
+        self.bEnergy = (self.numerics['solver'] == 'fem' and self.fem_config['equations']['energy'])
         if self.bEnergy:
             self.energy = Energy(self.fc, energy_spec, grid)
             self.energy.initialize()
 
         # I/O - create output directory if saving data or plots
-        if self.options['save_output'] or self.options['output_plots'] or self.options['residual_analysis']:
+        if self.options['save_output'] or self.options['output_plots']:
             self.outdir = create_output_directory(options['output'], options['use_tstamp'])
 
         # Data files only when save_output is enabled
@@ -294,10 +295,10 @@ class Problem:
         numerics = input_dict['numerics']
         prop = input_dict['properties']
         geo = input_dict['geometry']
-        fem_solver = input_dict['fem_solver']
+        fem_config = input_dict['fem_solver']
         energy_spec = input_dict['energy_spec']
 
-        return options, grid, numerics, prop, geo, fem_solver, energy_spec
+        return options, grid, numerics, prop, geo, fem_config, energy_spec
 
     @staticmethod
     def _get_optional_input(input_dict):
@@ -438,25 +439,25 @@ class Problem:
     def mass(self) -> np.floating:
         """Total mass integrated over domain (scalar), globally reduced across MPI ranks."""
         local_mass = np.sum(self.__field.pg[0] * self.topo.h * self.grid['dx'] * self.grid['dy'])
-        return self.decomp._mpi_comm.allreduce(local_mass, op=MPI.SUM)
+        return self.decomp.comm.allreduce(local_mass, op=MPI.SUM)
 
     @property
     def kinetic_energy(self) -> np.floating:
         """Total kinetic energy (scalar), globally reduced across MPI ranks.
         0 if the solution field has no jx/jy rows (e.g. Reynolds mode)."""
-        if self.solver.nb_sol < 3:
+        if 'jx' not in self.solution_keys:
             return np.float64(0.)
         local_ekin = np.sum((self.__field.pg[1]**2 + self.__field.pg[2]**2) / self.__field.pg[0] / 2.)
-        return self.decomp._mpi_comm.allreduce(local_ekin, op=MPI.SUM)
+        return self.decomp.comm.allreduce(local_ekin, op=MPI.SUM)
 
     @property
     def v_max(self) -> np.floating:
         """Maximum speed in the domain (scalar), globally reduced across MPI ranks.
         0 if the solution field has no jx/jy rows (e.g. Reynolds mode)."""
-        if self.solver.nb_sol < 3:
+        if 'jx' not in self.solution_keys:
             return np.float64(0.)
         local_vmax = np.sqrt((self.__field.pg[1]**2 + self.__field.pg[2]**2) / self.__field.pg[0]).max()
-        return self.decomp._mpi_comm.allreduce(local_vmax, op=MPI.MAX)
+        return self.decomp.comm.allreduce(local_vmax, op=MPI.MAX)
 
     @property
     def is_anisotropic(self) -> bool:
@@ -531,7 +532,7 @@ class Problem:
         for callback in self._callbacks:
             callback()
 
-        self.solver.print_status_header()
+        self._print_status_header()
 
         # Run
         self._tic = datetime.now()
@@ -539,7 +540,7 @@ class Problem:
             self.update()
 
             if self.step % self.options['write_freq'] == 0:
-                self.solver.print_status()
+                self._print_status()
                 if self.options['save_output']:
                     self.write()
 
@@ -561,8 +562,8 @@ class Problem:
         self.tol = self.numerics['tol']
         self.max_it = self.numerics['max_it']
 
-        if self.numerics['solver'] == 'fem':
-            self.solver.init_topography()
+        if self.fem_solver is not None:
+            implicit_setup.init_gap_height(self)
 
         self.pressure.init_database(self.grid['dim'])
         self.wall_stress_xz.init_database(self.grid['dim'])
@@ -582,7 +583,12 @@ class Problem:
             for model in self._gp_models.values():
                 model.save_state()
 
-        self.solver.pre_run()
+        if self.fem_solver is not None:
+            implicit_setup.init_gp(self)
+            self.fem_solver.link()
+            implicit_output.update_fields(self)
+        else:
+            self.solver.pre_run()
 
     def _receive_signal(self, signum, frame) -> None:
         """
@@ -606,16 +612,10 @@ class Problem:
             plot_path = os.path.join(self.outdir, 'overview.png')
             create_overview_plot(self, plot_path)
 
-        # Residual analysis for FEM 2D solver
-        if self.options.get('residual_analysis', False):
-            from .solver_implicit.solver_implicit import ImplicitSolver
-            if isinstance(self.solver, ImplicitSolver) and hasattr(self.solver, 'run_residual_analysis'):
-                self.solver.run_residual_analysis()
-
         walltime = datetime.now() - self._tic
 
         if self.step % self.options['write_freq'] != 0 and self.options['save_output']:
-            self.solver.print_status()
+            self._print_status()
             self.write()
 
         speed = self.step / walltime.total_seconds()
@@ -651,136 +651,56 @@ class Problem:
         """
         self._callbacks.append(fun)
 
-    def set_bc_function(self, var_name: str, boundary: str, callback: callable) -> None:
-        """Register a BC callback for a variable at a boundary.
+    def get_input(self, key: str):
+        """Entry of the (checked) input, e.g. ``'geometry.U_bot'``, see :meth:`set_input`."""
+        entries, name = self._input_entry(key)
+        return entries[name]
 
-        The callback is invoked during BC application, after standard BCs for
-        earlier variables are applied (rho before jx/jy). This allows callbacks
-        for jx/jy to use updated rho ghost values.
+    def set_input(self, key: str, value) -> None:
+        """Change an entry of the input after loading.
 
-        Parameters
-        ----------
-        var_name : str
-            Variable: 'rho', 'jx', or 'jy'
-        boundary : str
-            Boundary: 'W', 'E', 'S', or 'N'
-        callback : callable
-            Function: callback(ctx: BCContext) -> np.ndarray
-            The BCContext contains: problem, required_shape, slice_ghost,
-            slice_interior, x_norm, y_norm.
-            Returns array with shape matching ctx.required_shape.
-
-        Example
-        -------
-        def jx_lid(ctx):
-            u_wall = 1.0
-            rho_ghost = ctx.problem.q[0][ctx.slice_ghost]
-            return rho_ghost * u_wall
-
-        problem.set_bc_function('jx', 'N', jx_lid)
-        """
-        if var_name not in {'rho', 'jx', 'jy'}:
-            raise ValueError(f"var_name must be 'rho', 'jx', or 'jy', got '{var_name}'")
-        if boundary not in {'W', 'E', 'S', 'N'}:
-            raise ValueError(f"boundary must be 'W', 'E', 'S', or 'N', got '{boundary}'")
-        self._bc_callbacks.setdefault(var_name, {})[boundary] = callback
-
-    def set_custom_eos(self, p_of_rho: callable) -> None:
-        """Set a custom equation of state for the FEM solver.
-
-        Must be called before :meth:`run`. The inverse rho(p) is computed numerically,
-        so p(rho) has to be strictly increasing.
+        Wall velocities, body forces, slip length, the time step and the gap geometry can be changed at any time,
+        material and solver parameters only before :meth:`run`. Grid and boundary conditions are fixed, and with the
+        implicit solver also the flags that select equations.
 
         Parameters
         ----------
-        p_of_rho : callable
-            Scalar, twice JAX-differentiable function ``p_of_rho(rho) -> p`` or
-            ``p_of_rho(rho, h) -> p`` (SI units).
+        key : str
+            ``'<section>.<entry>'`` as in the YAML file with the sections ``geometry``, ``properties``,
+            ``numerics`` and ``implicit_solver``, e.g. ``'geometry.U_bot'`` or ``'properties.elastic.E'``.
+        value
+            New value.
         """
-        if self.numerics['solver'] != 'fem':
-            raise NotImplementedError("set_custom_eos is only implemented for the FEM solver.")
-        if self.pressure.is_gp_model:
-            raise ValueError("set_custom_eos cannot be combined with a GP pressure model.")
+        entries, name = self._input_entry(key)
+        implicit = self.numerics['solver'] == 'fem'
+        if implicit:
+            implicit_setup.check_input(self, key)
+        entries[name] = value
 
-        n_args = len(inspect.signature(p_of_rho).parameters)
-        if n_args == 1:
-            fn = lambda rho, h: p_of_rho(rho)
-        elif n_args == 2:
-            fn = p_of_rho
-        else:
-            raise ValueError("p_of_rho must take (rho) or (rho, h).")
+        velocities = ('geometry.U_bot', 'geometry.V_bot', 'geometry.U_top', 'geometry.V_top')
+        if key.startswith('geometry.') and key not in velocities:
+            self.topo.set_initial_height(self.grid, self.geo, self.force_balance)
+        if implicit:
+            implicit_setup.apply_input(self, key)
 
-        self.prop['EOS'] = 'user'
-        self.prop['EOS_user'] = fn
+        if self.step is None and key in (*velocities, 'properties.rho_init'):
+            self._initialize()
+        elif self.step is not None and key == 'numerics.dt':
+            self.dt = value
 
-    def set_custom_wall_stress(self, tau_of_q: callable) -> None:
-        """Set a custom wall stress model for the FEM solver.
-
-        Must be called before :meth:`run`. The same function is used for both directions:
-        for xz it is called with ``j = jx`` and the x wall velocities, for yz with ``j = jy``
-        and the y wall velocities.
-
-        Parameters
-        ----------
-        tau_of_q : callable
-            Scalar, JAX-differentiable function
-            ``tau_of_q(rho, theta, j, h, U_bot, U_top) -> (tau_bot, tau_top)`` (SI units).
-            ``theta`` is the cavity fraction (zero without cavitation).
-        """
-        if self.numerics['solver'] != 'fem':
-            raise NotImplementedError("set_custom_wall_stress is only implemented for the FEM solver.")
-        if self.wall_stress_xz.is_gp_model or self.wall_stress_yz.is_gp_model:
-            raise ValueError("set_custom_wall_stress cannot be combined with a GP wall stress model.")
-        if self.fem_solver['equations']['reynolds']:
-            raise ValueError("set_custom_wall_stress cannot be combined with the Reynolds equation.")
-        if not self.fem_solver['physics']['gap_shear']:
-            raise ValueError("set_custom_wall_stress requires physics.gap_shear: True.")
-        if len(inspect.signature(tau_of_q).parameters) != 6:
-            raise ValueError("tau_of_q must take (rho, theta, j, h, U_bot, U_top).")
-
-        add_fields = self.solver.add_fields
-        theta_index = 3 + add_fields.index('theta') if 'theta' in add_fields else None
-        for ws in (self.wall_stress_xz, self.wall_stress_yz):
-            ws.custom_fn = tau_of_q
-            ws.theta_index = theta_index
-
-    def _check_generalized_reynolds(self, name: str, fn: callable) -> None:
-        if self.numerics['solver'] != 'fem':
-            raise NotImplementedError(f"{name} is only implemented for the FEM solver.")
-        if not self.fem_solver['equations']['generalized_reynolds']:
-            raise ValueError(f"{name} requires equations.generalized_reynolds: True.")
-        if len(inspect.signature(fn).parameters) != 2:
-            raise ValueError(f"{name}: function must take (p, h).")
-
-    def set_custom_epsilon(self, epsilon_of_p: callable) -> None:
-        """Set a custom Poiseuille coefficient for the generalized Reynolds equation.
-
-        Must be called before :meth:`run`. Replaces the default
-        ``epsilon = rho h^3 / (12 eta)`` in ``div(epsilon grad p)``.
-
-        Parameters
-        ----------
-        epsilon_of_p : callable
-            Scalar, JAX-differentiable function ``epsilon_of_p(p, h) -> epsilon`` (SI units).
-            It has to include the EoS and viscosity law itself (closed form in p).
-        """
-        self._check_generalized_reynolds('set_custom_epsilon', epsilon_of_p)
-        self.solver.models.set_custom_function('epsilon', lambda p, h: epsilon_of_p(p, h))
-
-    def set_custom_rho_eff(self, rho_eff_of_p: callable) -> None:
-        """Set a custom effective, height-averaged density for the generalized Reynolds equation.
-
-        Must be called before :meth:`run`. Replaces the default ``rho_eff = rho`` in the
-        storage term ``d/dt(rho_eff h (1 - theta))`` and the Couette flux
-        ``div(rho_eff h (1 - theta) U_m)``.
-
-        Parameters
-        ----------
-        rho_eff_of_p : callable
-            Scalar, JAX-differentiable function ``rho_eff_of_p(p, h) -> rho_eff`` (SI units).
-        """
-        self._check_generalized_reynolds('set_custom_rho_eff', rho_eff_of_p)
-        self.solver.models.set_custom_function('rho_eff', lambda p, h: rho_eff_of_p(p, h))
+    def _input_entry(self, key: str) -> tuple:
+        """Dict that contains the entry, and its name."""
+        sections = {'geometry': self.geo, 'properties': self.prop, 'numerics': self.numerics,
+                    'implicit_solver': self.fem_config}
+        section, *path, name = key.split('.')
+        if section not in sections:
+            raise KeyError(f"'{key}': the first part must be one of {list(sections)}")
+        entries = sections[section]
+        for part in path:
+            entries = entries[part]
+        if name not in entries:
+            raise KeyError(f"'{key}' is not part of the input, available: {list(entries)}")
+        return entries, name
 
     # ---------------------------
     # Single time step (update)
@@ -790,7 +710,12 @@ class Problem:
         """
         Single update iteration delegated to the solver.
         """
-        self.solver.update()
+        if self.fem_solver is not None:
+            self.fem_solver.advance(self.dt)
+            implicit_output.update_fields(self)
+            self._post_update()
+        else:
+            self.solver.update()
         for callback in self._callbacks:
             callback()
 
@@ -804,8 +729,11 @@ class Problem:
         self.residual_buffer.append(float(self.residual))
         self.kinetic_energy_old = deepcopy(self.kinetic_energy)
 
-        self.step += 1
-        self.simtime += self.dt
+        if self.fem_solver is not None:
+            self.step, self.simtime = self.fem_solver.step, self.fem_solver.t
+        else:
+            self.step += 1
+            self.simtime += self.dt
 
         if self.numerics["adaptive"] and self.numerics["solver"] == "explicit":
             self.dt = self.numerics["CFL"] * self.dt_crit
@@ -840,11 +768,34 @@ class Problem:
     # I/O and state writing
     # ---------------------------
 
+    def _print_status_header(self) -> None:
+        if self.fem_solver is None:
+            self.solver.print_status_header()
+            return
+        implicit_output.print_status_header(self)
+        self._print_status()
+        if self.options['save_output']:
+            self.write()
+
+    def _print_status(self) -> None:
+        if self.fem_solver is None:
+            self.solver.print_status()
+        else:
+            implicit_output.print_status(self)
+
+    def status_record(self) -> dict:
+        """Time, time step and residuals of the current step, as recorded to history.csv."""
+        return self.solver.status_record() if self.fem_solver is None else implicit_output.status_record(self)
+
+    def physical_record(self) -> dict:
+        """Domain integrals and maximum sound velocity of the current step, as recorded to history.csv."""
+        return self.solver.physical_record() if self.fem_solver is None else implicit_output.physical_record(self)
+
     def write(self, fields: bool = True) -> None:
         """
         Record history and write fields to disk as configured.
         """
-        record = {**self.solver.status_record(), **self.solver.physical_record()}
+        record = {**self.status_record(), **self.physical_record()}
         for key, value in record.items():
             self.history.setdefault(key, []).append(value)
         history_to_csv(os.path.join(self.outdir, 'history.csv'), self.history)
@@ -862,7 +813,7 @@ class Problem:
         gap_moves = (self.prop['elastic']['enabled']
                      or (self.force_balance is not None
                          and self.force_balance['rigid_height_variation']['enabled'])
-                     or (self.fem_solver is not None and self.fem_solver['physics']['squeeze']))
+                     or (self.fem_config is not None and self.fem_config['physics']['squeeze']))
         if gap_moves:
             self.topofile = FileIONetCDF(self.topofilename, open_mode='append')
             self.topofile.register_field_collection(self.fc, field_names=['topography'])
@@ -885,8 +836,8 @@ class Problem:
         if self.numerics['solver'] != 'fem':
             raise NotImplementedError("save_state is only implemented for the FEM solver.")
         self.solver.save_state(path, {
-            'step': self.step, 'simtime': self.simtime, 'dt': self.dt, 'residual': self.residual,
-            'residual_buffer': list(self.residual_buffer), 'kinetic_energy_old': self.kinetic_energy_old})
+            'dt': self.dt, 'residual': self.residual, 'residual_buffer': list(self.residual_buffer),
+            'kinetic_energy_old': self.kinetic_energy_old})
 
     def load_state(self, path: str) -> None:
         """
@@ -908,7 +859,8 @@ class Problem:
         self.residual_buffer = deque(state.pop('residual_buffer').tolist(), maxlen=self.residual_buffer.maxlen)
         for name, value in state.items():
             setattr(self, name, value)
-        self.solver.update_output_fields()
+        self.step, self.simtime = self.fem_solver.step, self.fem_solver.t
+        implicit_output.update_fields(self)
 
     # ---------------------------
     # Initialization and update helpers
@@ -944,16 +896,17 @@ class Problem:
 
         return gpx, gpy, gpz, gpxx, gpyy
 
-    def _initialize(self, rho_init: float, U_bot: float, V_bot: float,
-                    U_top: float = 0.0, V_top: float = 0.0) -> None:
+    def _initialize(self) -> None:
         """
         Initialize solution field with given base density and mean velocities.
         No jx/jy rows if the solution field has no jx/jy DOFs (e.g. Reynolds mode).
         """
+        geo, rho_init = self.geo, self.prop['rho_init']
         self.__field.pg[0] = rho_init
-        if self.solver.nb_sol >= 3:
-            self.__field.pg[1] = rho_init * (U_bot + U_top) / 2.1
-            self.__field.pg[2] = rho_init * (V_bot + V_top) / 2.1
+        for name, velocity in (('jx', 'U'), ('jy', 'V')):
+            if name in self.solution_keys:
+                mean = geo[f'{velocity}_bot'] + geo[f'{velocity}_top']
+                self.__field.pg[self.solution_keys.index(name)] = rho_init * mean / 2.1
 
         self.kinetic_energy_old = self.kinetic_energy
 

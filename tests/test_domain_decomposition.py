@@ -24,7 +24,7 @@ def test_1d_grid_yy_vals():
 
     numerics = {'solver': 'explicit', }
 
-    decomp = DomainDecomposition(grid, numerics)
+    decomp = DomainDecomposition.from_grid(grid, numerics)
 
     np.testing.assert_allclose(decomp.yy, np.array([-0.5, 0.5, 1.5]).reshape((1, -1)) * np.ones([nx + 2, 1]))
 
@@ -67,7 +67,7 @@ def test_grid_vals_periodic(bc_dict):
 
     numerics = {'solver': 'explicit', }
 
-    decomp = DomainDecomposition(grid, numerics)
+    decomp = DomainDecomposition.from_grid(grid, numerics)
 
     np.testing.assert_allclose(decomp.yy, np.array([-0.5, 0.5, 1.5, 2.5, 3.5]).reshape((1, -1)) * np.ones([nx + 2, 1]))
     np.testing.assert_allclose(decomp.xx, np.array([-0.5, 0.5, 1.5, 2.5, 3.5]).reshape((-1, 1)) * np.ones([1, ny + 2]))

@@ -124,12 +124,9 @@ except ImportError:
 
     MPI = _SerialMPI()
 
-from dataclasses import dataclass
 from functools import cached_property
 
-from typing import TYPE_CHECKING, Optional, Tuple
-if TYPE_CHECKING:
-    from .problem import Problem
+from typing import Optional, Tuple
 
 from muGrid import (
     CartesianDecomposition,
@@ -145,32 +142,6 @@ except ImportError:
 
 NDArray = npt.NDArray[np.floating]
 
-@dataclass
-class BCContext:
-    """Context object passed to boundary condition callbacks.
-
-    Attributes
-    ----------
-    problem : Problem
-        The GaPFlow Problem instance.
-    required_shape : tuple
-        Required shape of the returned array.
-    ghost_slice : tuple
-        Slice for accessing ghost cells.
-    interior_slice : tuple
-        Slice for accessing adjacent interior cells.
-    x_norm : NDArray
-        Normalized x-coordinates at the boundary (0 to 1).
-    y_norm : NDArray
-        Normalized y-coordinates at the boundary (0 to 1).
-    """
-    problem: 'Problem'
-    required_shape: tuple
-    ghost_slice: tuple
-    interior_slice: tuple
-    x_norm: NDArray
-    y_norm: NDArray
-
 
 class DomainDecomposition:
     """
@@ -178,24 +149,26 @@ class DomainDecomposition:
 
     Parameters
     ----------
-    grid : dict
-        Grid configuration containing numer of grid points and
-        boundary conditions.
-    numerics : dict, optional
-        Numerics configuration. When using FEM solver, the
-        P2 mass flux grid (ghost depth 2) is also initialised.
+    Nx, Ny : int
+        Number of grid points.
+    Lx, Ly : float
+        Physical size.
+    periodic : tuple of bool, optional
+        Periodicity in x and y.
+    Q2 : bool, optional
+        Also initialize the fine grid of the mass flux (ghost depth 2), needed by the implicit solver.
     """
 
-    _BND_TO_KEY = {'W': 'xW', 'E': 'xE', 'S': 'yS', 'N': 'yN'}
+    def __init__(self, Nx: int, Ny: int, Lx: float, Ly: float,
+                 periodic: Tuple[bool, bool] = (False, False), Q2: bool = True):
 
-    def __init__(self, grid: dict, numerics: dict = None):
+        self.comm = MPI.COMM_WORLD
+        self._comm = Communicator(self.comm)
 
-        self.grid = grid
-        self._mpi_comm = MPI.COMM_WORLD
-        self._comm = Communicator(self._mpi_comm)
-
-        self._Nx = grid['Nx']
-        self._Ny = grid['Ny']
+        self._Nx, self._Ny = Nx, Ny
+        self.Lx, self.Ly = Lx, Ly
+        self.dx, self.dy = Lx / Nx, Ly / Ny
+        self.periodic_x, self.periodic_y = periodic
 
         self._nb_subdivisions = self.split_domain()
 
@@ -203,8 +176,20 @@ class DomainDecomposition:
         self.init_decomposition()
 
         # Mass flux grid (P2) for FEM solver
-        if numerics is not None and numerics['solver'] == 'fem':
+        if Q2:
             self.init_decomposition_P2()
+
+    @classmethod
+    def from_grid(cls, grid: dict, numerics: dict = None) -> "DomainDecomposition":
+        """Domain for the grid settings of the input; the fine grid only for the implicit solver."""
+        periodic = []
+        for axis, sides in (('x', ('xW', 'xE')), ('y', ('yS', 'yN'))):
+            types = {bc == 'P' for side in sides for bc in grid[f'bc_{side}']}
+            if len(types) > 1:
+                raise ValueError(f"boundary conditions in {axis}: 'P' is only possible for all variables and both sides")
+            periodic.append(types.pop())
+        return cls(grid['Nx'], grid['Ny'], grid['Lx'], grid['Ly'], periodic=tuple(periodic),
+                   Q2=numerics is not None and numerics['solver'] == 'fem')
 
     def split_domain(self) -> Tuple[int, int]:
         """Determine the number of splits in x and y
@@ -350,8 +335,7 @@ class DomainDecomposition:
     @cached_property
     def xx(self) -> NDArray:
         """Cell-center x-coordinates in physical units [m] (2D, with ghosts)."""
-        grid = self.grid
-        dx, Lx = grid['dx'], grid['Lx']
+        dx, Lx = self.dx, self.Lx
         xx = self.icoordsg[0] * dx + dx / 2.0
         # If we are at the domain boundary and we make use of ghostcell,
         # the icoordsg[0] or [-1] point to the master cell index of the ghost cell.
@@ -367,8 +351,7 @@ class DomainDecomposition:
     @cached_property
     def yy(self) -> NDArray:
         """Cell-center y-coordinates in physical units [m] (2D, with ghosts)."""
-        grid = self.grid
-        dy, Ly = grid['dy'], grid['Ly']
+        dy, Ly = self.dy, self.Ly
         yy = self.icoordsg[1] * dy + dy / 2.0
         if self.is_at_yS:
             yy[:, 0] = -dy / 2.0
@@ -379,12 +362,12 @@ class DomainDecomposition:
     @cached_property
     def xx_norm(self) -> NDArray:
         """Normalized x-coordinates [0, 1] (2D, with ghosts)."""
-        return self.xx / self.grid['Lx']
+        return self.xx / self.Lx
 
     @cached_property
     def yy_norm(self) -> NDArray:
         """Normalized y-coordinates [0, 1] (2D, with ghosts)."""
-        return self.yy / self.grid['Ly']
+        return self.yy / self.Ly
 
     # ---------------------------
     # Boundary ownership detection
@@ -413,18 +396,6 @@ class DomainDecomposition:
         loc_y = self.subdomain_locations[1]
         local_interior_y = self.nb_subdomain_grid_pts[1]
         return (loc_y + local_interior_y) >= self._Ny
-
-    @property
-    def periodic_x(self) -> bool:
-        """True if the x-boundaries are periodic."""
-        grid = self.grid
-        return all(b == 'P' for b in grid["bc_xW"]) and all(b == 'P' for b in grid["bc_xE"])
-
-    @property
-    def periodic_y(self) -> bool:
-        """True if the y-boundaries are periodic."""
-        grid = self.grid
-        return all(b == 'P' for b in grid["bc_yS"]) and all(b == 'P' for b in grid["bc_yN"])
 
     @property
     def has_full_x(self) -> bool:
@@ -499,7 +470,7 @@ class DomainDecomposition:
             nb_subdomain_grid_pts = self.nb_subdomain_grid_pts
             local_shape_padded = self.local_shape_padded
 
-        comm = self._mpi_comm
+        comm = self.comm
 
         # extract inner part if field includes ghosts
         if local_field.shape == local_shape_padded:
@@ -547,7 +518,7 @@ class DomainDecomposition:
             subdomain_locations = self.subdomain_locations
             nb_subdomain_grid_pts = self.nb_subdomain_grid_pts
 
-        comm = self._mpi_comm
+        comm = self.comm
 
         # Gather all locations and sizes
         all_locs = comm.allgather(subdomain_locations)
@@ -581,7 +552,7 @@ class DomainDecomposition:
             subdomain_locations = self.subdomain_locations
             n_ghost = 1
 
-        comm = self._mpi_comm
+        comm = self.comm
 
         all_fields = comm.gather(local_field, root=0)
         all_locs = comm.gather(subdomain_locations, root=0)
@@ -610,7 +581,7 @@ class DomainDecomposition:
             subdomain_locations = self.subdomain_locations
             local_shape_padded = self.local_shape_padded
 
-        comm = self._mpi_comm
+        comm = self.comm
         all_locs = comm.allgather(subdomain_locations)
         all_shapes = comm.allgather(local_shape_padded)
 
@@ -673,7 +644,7 @@ class FFTDomainTranslation:
     ----------
     decomp : DomainDecomposition
         GaPFlow's domain decomposition instance.
-        Provides: grid, periodic_x, periodic_y, nb_domain_grid_pts,
+        Provides: periodic_x, periodic_y, nb_domain_grid_pts,
                   subdomain_locations, nb_subdomain_grid_pts, communicator
     """
 
@@ -732,7 +703,7 @@ class FFTDomainTranslation:
         extents of each GaPFlow rank so that block-decomposed data is correctly
         gathered into Y-stripes and scattered back.
         """
-        comm = self.decomp._mpi_comm
+        comm = self.decomp.comm
 
         # GaPFlow X/Y range for this rank
         src_x_start = self.decomp.subdomain_locations[0]
@@ -791,7 +762,7 @@ class FFTDomainTranslation:
             FFT engine local buffer, shape (Nx_fft, Ny_fft_local). Will be zeroed
             first; rows beyond Nx remain zero (padding for non-periodic BCs).
         """
-        comm = self.decomp._mpi_comm
+        comm = self.decomp.comm
 
         dst[:] = 0.0
 
@@ -829,7 +800,7 @@ class FFTDomainTranslation:
         dst : np.ndarray
             GaPFlow local block, shape (Nx_local, Ny_local).
         """
-        comm = self.decomp._mpi_comm
+        comm = self.decomp.comm
 
         # Reverse of embed: recv_map entries describe what to send back,
         # send_map entries describe what to receive back.

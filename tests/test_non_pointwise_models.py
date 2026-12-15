@@ -28,6 +28,7 @@ Also runs in parallel: mpirun -np 2 python -m pytest tests/test_non_pointwise_mo
 import numpy as np
 import pytest
 
+from GaPFlow.implicit_output import update_fields
 from GaPFlow.problem import Problem
 from GaPFlow.solver_implicit.callbacks import CallbackContext
 from GaPFlow.solver_implicit.physics.callback_lib import ForceBalance
@@ -198,7 +199,7 @@ def test_elastic_deformation():
     defo_fun, G3 = make_elastic_deformation(d, problem.prop)
     u = defo_fun(p)
     np.testing.assert_allclose(fields.get_field('h'), fields.get_field('h_init') + u[1:-1, 1:-1], rtol=1e-12)
-    solver.update_output_fields()
+    update_fields(problem)
     np.testing.assert_allclose(problem.topo.deformation[1:-1, 1:-1], u[1:-1, 1:-1], rtol=1e-8, atol=1e-14)
     assert G3.shape == (3, 3) and np.all(G3[1, 1] >= G3) and np.all(G3 > 0.)
 
@@ -256,7 +257,7 @@ def test_callback_errors():
     solver = _problem(force_balance=FORCE_BALANCE).solver
     with pytest.raises(ValueError, match='unknown stage'):
         solver.add_callback(print, 'step')
-    second = ForceBalance(solver.problem.decomp, 1.)
+    second = ForceBalance(solver.domain, 1.)
     with pytest.raises(ValueError, match='already a callback'):
         solver.add_callback(second, 'step_start')
     solver.add_callback(second, 'step_start', name='second')
@@ -269,7 +270,7 @@ def test_force_balance_controller():
     control, solver, fields = problem.load_control, problem.solver, problem.solver.fields
     control.ambient_pressure = 1e5
     control.force = 100.
-    h_min = problem.decomp._mpi_comm.allreduce(fields.get_field('h').min(), op=min)
+    h_min = problem.decomp.comm.allreduce(fields.get_field('h').min(), op=min)
 
     def step(load):
         fields.set_field('p', 1e5 + load / 0.1 ** 2)

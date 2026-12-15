@@ -24,7 +24,7 @@
 """Wall shear stresses, all functions return (bottom, top).
 
 The models `delta_tau_xz` = top - bottom and `tau_xz_bot` are built from them with `compose`.
-`rho_of(p, h, rho_prev)` is the density from any EoS, `f_walls` the point function of a GP or of the user.
+`rho_of(p, h, rho_prev)` is the density from any EoS, `f_walls` the point function of a GP.
 """
 from typing import Callable
 
@@ -50,12 +50,6 @@ def make_wall_stress_xz_gp(f_walls: Callable, rho_of: Callable) -> Callable:
     return wall_stress_xz
 
 
-def make_wall_stress_xz_user(f_walls: Callable, rho_of: Callable) -> Callable:
-    def wall_stress_xz(p, h, theta, jx, U_bot, U_top, rho_prev):
-        return f_walls(rho_of(p, h, rho_prev), theta, jx, h, U_bot, U_top)
-    return wall_stress_xz
-
-
 def make_wall_stress_yz(prop: dict, rho_of: Callable) -> Callable:
     def wall_stress_yz(p, d_dx_p, d_dy_p, h, theta, jy, U_bot, V_bot, U_top, V_top, Ls, rho_prev):
         rho = rho_of(p, h, rho_prev)
@@ -69,10 +63,4 @@ def make_wall_stress_yz(prop: dict, rho_of: Callable) -> Callable:
 def make_wall_stress_yz_gp(f_walls: Callable, rho_of: Callable) -> Callable:
     def wall_stress_yz(p, h, jy, rho_prev):
         return f_walls(rho_of(p, h, rho_prev), jy, h)
-    return wall_stress_yz
-
-
-def make_wall_stress_yz_user(f_walls: Callable, rho_of: Callable) -> Callable:
-    def wall_stress_yz(p, h, theta, jy, V_bot, V_top, rho_prev):
-        return f_walls(rho_of(p, h, rho_prev), theta, jy, h, V_bot, V_top)
     return wall_stress_yz

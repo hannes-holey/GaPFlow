@@ -12,7 +12,8 @@ import numpy as np
 import pytest
 
 from GaPFlow.problem import Problem
-from GaPFlow.solver_implicit.solver_implicit import ImplicitSolver
+from GaPFlow.solver_implicit.solver import FEMSolver
+from GaPFlow.solver_implicit.physics.model_lib import make_epsilon_invert, make_rho_invert
 from GaPFlow.solver_implicit.physics.term_lib import gen_reynolds, reynolds, shared
 
 from test_fem_assembly_fd import compute_fd_jacobian, rel_err, solver_terms, _set_and_sync
@@ -105,20 +106,25 @@ def _p_dh(rho):
     return P0 + C1 * (rho / RHO0 - 1.0) / (C2 - rho / RHO0)
 
 
-def _make_solver(variant: str) -> ImplicitSolver:
+def _make_solver(variant: str) -> FEMSolver:
     problem = Problem.from_string(CONFIG + (PIEZO if variant == 'piezo' else ''))
+    models = problem.fem_solver.models
     if variant == 'user_eos':
-        problem.set_custom_eos(_p_dh)
+        p_of_rho = lambda rho, h: _p_dh(rho)
+        rho = make_rho_invert(p_of_rho)
+        models.set_custom_function('rho', rho)
+        models.set_custom_function('rho_eff', rho)
+        models.set_custom_function('epsilon', make_epsilon_invert(problem.prop, p_of_rho))
     if variant == 'custom':
-        problem.set_custom_epsilon(_epsilon)
-        problem.set_custom_rho_eff(_rho_eff)
+        models.set_custom_function('epsilon', _epsilon)
+        models.set_custom_function('rho_eff', _rho_eff)
     problem._pre_run()
     return problem.solver
 
 
-def _init_state(solver: ImplicitSolver) -> None:
+def _init_state(solver: FEMSolver) -> None:
     """Half full-film (p ramp, theta at floor), half cavitated (p = p_cav, theta ramp)."""
-    p_cav = float(solver.problem.prop['p_cav'])
+    p_cav = solver.fields.get_field('p_cav').flat[0]
     q = solver.get_q_nodal().copy()
 
     p_sl = solver._sol_slices['p']
@@ -135,7 +141,7 @@ def _init_state(solver: ImplicitSolver) -> None:
     q[theta_sl] = theta_vals
     _set_and_sync(solver, q)
 
-    solver.quad_mgr.qf('h_prev')[:] *= 0.9
+    solver.fields.qf('h_prev')[:] *= 0.9
 
 
 @pytest.fixture(scope='module', params=['default', 'piezo', 'user_eos', 'custom'])

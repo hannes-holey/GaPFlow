@@ -358,9 +358,8 @@ def create_overview_plot(problem: "Problem", output_path: str) -> None:
         E = None
 
     # Cavitation fill fraction theta (if cavitation is active)
-    has_cavitation = bool(problem.fem_solver.get('equations', {}).get('cavitation', False))
-    if has_cavitation and len(problem.q) > 3:
-        theta = g(problem.q[3])
+    if 'theta' in problem.solution_keys:
+        theta = g(problem.q[problem.solution_keys.index('theta')])
     else:
         theta = None
 

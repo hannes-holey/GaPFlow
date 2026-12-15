@@ -28,8 +28,9 @@ import numpy as np
 import pytest
 from jax import grad
 
+from GaPFlow.models.pressure import eos_rho
 from GaPFlow.problem import Problem
-from GaPFlow.solver_implicit.physics.model_lib import invert
+from GaPFlow.solver_implicit.physics.model_lib import compose, invert, make_rho, make_rho_invert
 
 CONFIG = """
 options:
@@ -87,7 +88,7 @@ def _solver(properties='', **models):
         fn, options = model if isinstance(model, tuple) else (model, {})
         problem.solver.models.set_custom_function(key, fn, **options)
     problem._pre_run()
-    qfm = problem.solver.quad_mgr
+    qfm = problem.solver.fields
     x = problem.decomp.xx / 0.1
     qfm.set_field('p', 1e5 * (1 + np.sin(3 * x) + problem.decomp.yy), padded=True)
     problem.solver.update_quad()
@@ -100,7 +101,7 @@ def _epsilon(p, h):
 
 @pytest.mark.parametrize('differentiation_type', ['AD', 'FD'])
 def test_values_and_derivatives(differentiation_type):
-    qfm = _solver(epsilon=(_epsilon, {'differentiation_type': differentiation_type})).quad_mgr
+    qfm = _solver(epsilon=(_epsilon, {'differentiation_type': differentiation_type})).fields
     p, h = qfm.get('p', 'quad'), qfm.get('h', 'quad')
     ref = h ** 3 * np.exp(1e-6 * p)
     np.testing.assert_allclose(qfm.get('epsilon', 'quad'), ref, rtol=1e-12)
@@ -109,21 +110,21 @@ def test_values_and_derivatives(differentiation_type):
 
 
 def test_missing_derivatives_are_zero():
-    qfm = _solver(epsilon=(_epsilon, {'differentiate': False}), rho_eff=lambda p: 800. + 1e-6 * p).quad_mgr
+    qfm = _solver(epsilon=(_epsilon, {'differentiate': False}), rho_eff=lambda p: 800. + 1e-6 * p).fields
     assert np.all(qfm.get('depsilon_dp', 'quad') == 0.) and np.all(qfm.get('depsilon_dh', 'quad') == 0.)
     assert np.all(qfm.get('drho_eff_dh', 'quad') == 0.)
     np.testing.assert_allclose(qfm.get('drho_eff_dp', 'quad'), 1e-6)
 
 
 def test_constant_model():
-    qfm = _solver(rho_eff=lambda p: 800.).quad_mgr
+    qfm = _solver(rho_eff=lambda p: 800.).fields
     assert np.all(qfm.get('rho_eff', 'quad') == 800.) and np.all(qfm.get('drho_eff_dp', 'quad') == 0.)
 
 
 def test_arguments():
     """Scalar fields, gradients and previous values as arguments."""
     solver = _solver(epsilon=lambda h, U_bot, d_dx_p, p_prev: h * U_bot + 1e-12 * d_dx_p + p_prev)
-    qfm = solver.quad_mgr
+    qfm = solver.fields
     p_prev = qfm.get('p', 'quad').copy()
     solver.update_prev_quad()
     qfm.set_field('p', 2. * qfm.get_field('p'))
@@ -136,13 +137,13 @@ def test_added_field():
     """User field as model argument, added before the run and changed later without recompilation."""
     def solver_with(k_ads):
         problem = Problem.from_string(CONFIG.format(properties=''))
-        problem.solver.quad_mgr.add_field('k_ads', k_ads(problem.decomp), padded=True)
+        problem.solver.fields.add_field('k_ads', k_ads(problem.decomp), padded=True)
         problem.solver.models.set_custom_function('epsilon', lambda h, k_ads: k_ads * h)
         problem._pre_run()
         return problem.solver
 
     solver = solver_with(lambda decomp: 2. + decomp.xx)
-    qfm = solver.quad_mgr
+    qfm = solver.fields
     np.testing.assert_allclose(qfm.get_field('k_ads'), (2. + qfm.decomp.xx)[1:-1, 1:-1])
     np.testing.assert_allclose(qfm.get('epsilon', 'quad'), qfm.get('k_ads', 'quad') * qfm.get('h', 'quad'))
     qfm.set_field('k_ads', 3.)
@@ -154,17 +155,28 @@ def test_added_field():
 
 def test_time_step_field():
     """`dt` follows the input at the start of every step."""
-    solver = _solver()
-    solver.problem.numerics['dt'] = 2e-5
-    solver.update()
-    np.testing.assert_allclose(solver.quad_mgr.get('dt', 'quad'), 2e-5)
+    problem = Problem.from_string(CONFIG.format(properties=''))
+    problem._pre_run()
+    problem.set_input('numerics.dt', 2e-5)
+    problem.update()
+    np.testing.assert_allclose(problem.solver.fields.get('dt', 'quad'), 2e-5)
+    assert problem.simtime == problem.solver.t == 2e-5
+
+
+def test_history_without_density_in_the_terms():
+    """Generalized Reynolds: the terms use `rho_eff` only, `rho` is evaluated on request."""
+    problem = Problem.from_string(CONFIG.format(properties=''))
+    problem._pre_run()
+    assert 'rho' not in problem.solver.fields.quad_fields
+    h = problem.solver.fields.get('h', 'quad')
+    assert problem.physical_record()['mass'] == pytest.approx(877.7007 * problem.solver.integrate(h), rel=1e-3)
 
 
 def test_previous_values():
     """At nodes and quad points: initial density before the first step, then the last converged one."""
     problem = Problem.from_string(CONFIG.format(properties=''))
     problem._pre_run()
-    qfm = problem.solver.quad_mgr
+    qfm = problem.solver.fields
     np.testing.assert_allclose(qfm.get_field('rho_eff_prev'), 877.7007)
 
     for _ in range(2):
@@ -182,9 +194,11 @@ def test_rho_from_user_eos():
         return 1e5 * (1. + 0.1 * h / 1e-4) * (rho / 877.7007) ** 3
 
     problem = Problem.from_string(CONFIG.format(properties=''))
-    problem.set_custom_eos(p_of_rho)
+    rho_model = make_rho_invert(p_of_rho)
+    problem.fem_solver.models.set_custom_function('rho', rho_model)
+    problem.fem_solver.models.set_custom_function('rho_eff', rho_model)
     problem._pre_run()
-    qfm = problem.solver.quad_mgr
+    qfm = problem.solver.fields
     qfm.set_field('p', 1e5 * (1.2 + 0.1 * np.sin(30 * problem.decomp.xx)), padded=True)
     problem.solver.update_quad()
 
@@ -196,7 +210,7 @@ def test_rho_from_user_eos():
 
 def test_node_values():
     """Models are evaluated at the nodes on demand."""
-    qfm = _solver(epsilon=_epsilon).quad_mgr
+    qfm = _solver(epsilon=_epsilon).fields
     p, h = qfm.get_field('p'), qfm.get_field('h')
     np.testing.assert_allclose(qfm.get_field('epsilon'), h ** 3 * np.exp(1e-6 * p), rtol=1e-12)
     np.testing.assert_allclose(qfm.get_field('depsilon_dp'), 1e-6 * h ** 3 * np.exp(1e-6 * p), rtol=1e-12)
@@ -206,7 +220,7 @@ def test_node_values():
 def test_relaxation(relax_gradient):
     a = 0.25
     solver = _solver(epsilon=(_epsilon, {'relaxation_factor': a, 'apply_relaxation_to_gradient': relax_gradient}))
-    qfm = solver.quad_mgr
+    qfm = solver.fields
     qfm.set_field('p', 3e5)
     for loc in ('quad', 'node'):
         old = qfm.get('epsilon', loc).copy()
@@ -220,7 +234,7 @@ def test_relaxation(relax_gradient):
 def test_recompile():
     factor = {'value': 1.}
     solver = _solver(rho_eff=lambda p: factor['value'] * (800. + 1e-6 * p))
-    qfm = solver.quad_mgr
+    qfm = solver.fields
     ref = qfm.get('rho_eff', 'quad').copy()
     factor['value'] = 2.
     solver.update_quad()
@@ -245,7 +259,7 @@ def test_standard_epsilon_derivatives():
     """Piezoviscosity and shear thinning: derivatives at fixed pressure gradient."""
     solver = _solver(properties=THINNING)
     model = solver.models.models['epsilon']
-    args = [solver.quad_mgr.get(arg, 'quad') for arg in model.args]
+    args = [solver.fields.get(arg, 'quad') for arg in model.args]
     out = model.evaluate(args)
     for var in ('p', 'h'):
         i = model.args.index(var)
@@ -268,7 +282,7 @@ def test_invert():
 # HANS
 # -----------------------------------------------------------------------------
 
-def _hans(cavitation=True, properties='', stabilization='{}', U=1.0, setup=lambda problem: None):
+def _hans_problem(cavitation=True, properties='', stabilization='{}', U=1.0, setup=lambda problem: None):
     config = CONFIG[:CONFIG.index('fem_solver:')].format(properties=properties).replace('U: 1.0', f'U: {U}')
     problem = Problem.from_string(config + f"""
 fem_solver:
@@ -279,12 +293,16 @@ fem_solver:
     problem._pre_run()
     solver = problem.solver
     X, Y = problem.decomp.xx / 0.1, problem.decomp.yy / 0.1
-    qfm = solver.quad_mgr
+    qfm = solver.fields
     qfm.set_field('p', 1e5 * (2 + np.sin(3 * X) + np.cos(2 * Y)), padded=True)
     if cavitation:
         qfm.set_field('theta', 0.1 + 0.2 * X, padded=True)
     solver.update_quad()
-    return solver
+    return problem
+
+
+def _hans(*args, **kwargs):
+    return _hans_problem(*args, **kwargs).solver
 
 
 def _couette_poiseuille(rho, theta, j, h, U_bot, U_top):
@@ -294,16 +312,27 @@ def _couette_poiseuille(rho, theta, j, h, U_bot, U_top):
             -2 * eta * (3 * j / rho - U_bot - 2 * U_top) / h)
 
 
+def _set_couette_poiseuille(problem):
+    cavitation = 'theta' in problem.fem_solver.variables
+    rho = make_rho(problem.prop)
+    walls_x = lambda p, theta, jx, h, U_bot, U_top: _couette_poiseuille(rho(p), theta, jx, h, U_bot, U_top)
+    walls_y = lambda p, theta, jy, h, V_bot, V_top: _couette_poiseuille(rho(p), theta, jy, h, V_bot, V_top)
+    fixed = {} if cavitation else {'theta': 0.}
+    for d, walls in (('xz', walls_x), ('yz', walls_y)):
+        for key, select in ((f'tau_{d}_bot', lambda w: w[0]), (f'delta_tau_{d}', lambda w: w[1] - w[0])):
+            problem.fem_solver.models.set_custom_function(key, compose(walls, select, **fixed))
+
+
 @pytest.mark.parametrize('cavitation', [True, False])
 def test_user_wall_stress(cavitation):
-    ref = _hans(cavitation)
-    user = _hans(cavitation, setup=lambda problem: problem.set_custom_wall_stress(_couette_poiseuille))
+    ref = _hans_problem(cavitation)
+    user = _hans_problem(cavitation, setup=_set_couette_poiseuille)
     keys = [f'{prefix}delta_tau_{d}z{suffix}' for d in 'xy'
             for prefix, suffix in [('', ''), ('d', '_dp'), ('d', f'_dj{d}'), ('d', '_dh')]]
     if cavitation:
         keys += ['ddelta_tau_xz_dtheta', 'ddelta_tau_yz_dtheta']
     for key in keys:
-        np.testing.assert_allclose(user.quad_mgr.get(key, 'quad'), ref.quad_mgr.get(key, 'quad'),
+        np.testing.assert_allclose(user.solver.fields.get(key, 'quad'), ref.solver.fields.get(key, 'quad'),
                                    rtol=1e-9, atol=1e-12, err_msg=key)
     a, b = ref.physical_record(), user.physical_record()
     for key in ('friction_x_bot', 'friction_x_top', 'friction_y_bot', 'friction_y_top'):
@@ -314,20 +343,20 @@ def test_wall_stress_sees_pressure_gradient():
     """Shear thinning: the shear rate includes the pressure gradient."""
     thin, newton = _hans(properties=THINNING.replace('1.e2', '1.e-1'), U=1e-6), _hans(U=1e-6)
     eta = thin.models.evaluate('eta', 'quad')['eta']
-    qfm = thin.quad_mgr
+    qfm = thin.fields
     grad_p = np.hypot(qfm.get('d_dx_p', 'quad'), qfm.get('d_dy_p', 'quad'))
     mu0 = 0.0794 * np.exp(1e-6 * qfm.get('p', 'quad'))
     tau = np.maximum(qfm.get('h', 'quad') * grad_p / 2, mu0 * 1e-6 / qfm.get('h', 'quad'))
     np.testing.assert_allclose(eta, mu0 * 0.1 / tau * np.arcsinh(tau / 0.1), rtol=1e-9)
     np.testing.assert_allclose(qfm.get('delta_tau_xz', 'quad'),
-                               newton.quad_mgr.get('delta_tau_xz', 'quad') * eta / 0.0794, rtol=1e-9)
+                               newton.fields.get('delta_tau_xz', 'quad') * eta / 0.0794, rtol=1e-9)
 
 
 def test_models_on_request():
     """Models that no term needs: not stored, unknown arguments are no error, readout at the nodes works."""
     solver = _hans(setup=lambda problem: problem.solver.models.set_custom_function('unused', lambda p, k_ads: p))
-    assert 'unused' not in solver.quad_mgr.quad_fields and 'eta' not in solver.quad_mgr.quad_fields
-    np.testing.assert_allclose(solver.quad_mgr.get_field('eta'), 0.0794)
+    assert 'unused' not in solver.fields.quad_fields and 'eta' not in solver.fields.quad_fields
+    np.testing.assert_allclose(solver.fields.get_field('eta'), 0.0794)
 
 
 def test_friction_with_simpler_wall_stress_model():
@@ -335,15 +364,16 @@ def test_friction_with_simpler_wall_stress_model():
     def setup(problem):
         for d in 'xy':
             problem.solver.models.set_custom_function(f'delta_tau_{d}z', lambda p: 0. * p)
-    record = _hans(setup=setup).physical_record()
+    record = _hans_problem(setup=setup).physical_record()
     assert record['friction_x_bot'] == record['friction_x_top'] != 0.
 
 
 def test_stabilization_coefficients():
     stabilization = '{oss: True, oss_alpha: 0.5, fc: True, fc_beta: 2.0, upg: True, upg_factor: 0.7}'
-    qfm = _hans(stabilization=stabilization).quad_mgr
+    problem = _hans_problem(stabilization=stabilization)
+    qfm = problem.solver.fields
     dx, dy = 0.1 / 6, 0.1 / 4
-    rho_l = qfm.problem.prop['rho_l']
+    rho_l = float(eos_rho(0., problem.prop))
     np.testing.assert_allclose(qfm.get('a_vec_x', 'quad'), rho_l * 0.5)
     np.testing.assert_allclose(qfm.get('tau_a_x', 'quad'), 0.5 * dx / 2)
     assert np.all(qfm.get('tau_a_y', 'quad') == 0.)

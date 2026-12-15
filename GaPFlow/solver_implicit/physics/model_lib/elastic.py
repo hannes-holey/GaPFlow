@@ -52,11 +52,11 @@ def make_elastic_deformation(domain: "DomainDecomposition", prop: dict) -> Tuple
         `defo_fun(p)`: deformation for the pressure p, both local arrays incl. ghosts. Collective, for a model with
         `pointwise=False, layout='local'`. Not fully periodic: zero at the reference point.
     G3 : NDArray
-        Deformation around a node with unit pressure, shape (3, 3), see `ImplicitSolver.set_elastic_Green`.
+        Deformation around a node with unit pressure, shape (3, 3), see `FEMSolver.set_elastic_Green`.
     """
     elastic = prop['elastic']
     half_space = ElasticDeformation(
-        E=elastic['E'], v=elastic['v'], alpha_underrelax=1.0, grid=domain.grid,
+        E=elastic['E'], v=elastic['v'], alpha_underrelax=1.0,
         n_images=elastic.get('n_images', 10), decomp=domain, thickness=elastic.get('thickness'))
     shift = half_space.periodicity != 'full' and not elastic.get('turn_off_reference', False)
     at_reference = _reference_value(domain, elastic.get('reference_point', 'corner'))
@@ -80,7 +80,7 @@ def make_elastic_deformation(domain: "DomainDecomposition", prop: dict) -> Tuple
 
 def _reference_value(domain: "DomainDecomposition", point) -> Callable:
     """Function that returns the value of a local array at the reference point on all ranks."""
-    comm = domain._mpi_comm
+    comm = domain.comm
     nx, ny = domain.nb_domain_grid_pts
     ref = np.array({'corner': (0, 0), 'center': (nx // 2, ny // 2)}[point] if isinstance(point, str) else point)
     local = ref - np.array(domain.subdomain_locations)
@@ -98,4 +98,4 @@ def _impulse_response(domain: "DomainDecomposition", half_space: ElasticDeformat
     if domain.rank == 0:
         p[ix, iy] = 1.0
     u = half_space.get_deformation(p)
-    return domain._mpi_comm.bcast(u[ix - 1:ix + 2, iy - 1:iy + 2], root=0)
+    return domain.comm.bcast(u[ix - 1:ix + 2, iy - 1:iy + 2], root=0)

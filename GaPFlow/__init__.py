@@ -48,3 +48,4 @@ except ImportError:
 
 from .db import Database  # noqa: F401, E402
 from .problem import Problem  # noqa: F401, E402
+from .solver_implicit.solver import FEMSolver  # noqa: F401, E402

@@ -70,7 +70,7 @@ class CallbackList:
         self._callbacks: List[Callback] = []
 
     def add(self, fn: Callable, stage: Union[str, List[str]], name: Optional[str] = None) -> None:
-        """See `ImplicitSolver.add_callback`."""
+        """See `FEMSolver.add_callback`."""
         stages = (stage,) if isinstance(stage, str) else tuple(stage)
         unknown = [s for s in stages if s not in STAGES]
         if unknown:

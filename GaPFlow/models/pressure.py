@@ -35,7 +35,7 @@ import jax.numpy as jnp
 from scipy.constants import gas_constant
 
 
-def eos_pressure(density, prop, h=None):
+def eos_pressure(density, prop):
     """Wrapper around all implemented equation of state models.
 
     Parameters
@@ -72,8 +72,6 @@ def eos_pressure(density, prop, h=None):
     elif prop['EOS'] == 'Bayada':
         func = bayada_chupin
         args = ['rho_l', 'rho_v', 'c_l', 'c_v']
-    elif prop['EOS'] == 'user':
-        return prop['EOS_user'](density, h)
 
     # TODO: split EOS and stress arguments already in input
     kwargs = {k: v for k, v in prop.items() if k in args}

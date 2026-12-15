@@ -44,29 +44,27 @@ class ExplicitSolver:
     def build_boundary_conditions(self) -> None:
 
         specs = []
-        no_fun = [None] * 4
         p = self.problem
 
         self._sol_field = p.fc.get_real_field('solution')
 
         rho_bc_type, rho_bc_vals = sample_bc_spec(p.grid, 0)
-        specs.append(BoundarySpec(p.q[0], 'P1', rho_bc_type,
-                                  rho_bc_vals, no_fun, p.decomp,
+        specs.append(BoundarySpec(p.q[0], 'Q1', rho_bc_type,
+                                  rho_bc_vals, p.decomp,
                                   do_exchange=False))
 
         jx_bc_type, jx_bc_vals = sample_bc_spec(p.grid, 1)
-        specs.append(BoundarySpec(p.q[1], 'P1', jx_bc_type,
-                                  jx_bc_vals, no_fun, p.decomp,
+        specs.append(BoundarySpec(p.q[1], 'Q1', jx_bc_type,
+                                  jx_bc_vals, p.decomp,
                                   do_exchange=False))
 
         jy_bc_type, jy_bc_vals = sample_bc_spec(p.grid, 2)
-        specs.append(BoundarySpec(p.q[2], 'P1', jy_bc_type,
-                                  jy_bc_vals, no_fun, p.decomp,
+        specs.append(BoundarySpec(p.q[2], 'Q1', jy_bc_type,
+                                  jy_bc_vals, p.decomp,
                                   do_exchange=False))
 
         self.ghost_updater = GhostUpdater(
             decomp=p.decomp,
-            problem=p,
             specs=specs,
         )
 
@@ -219,7 +217,7 @@ class ExplicitSolver:
             integrands["friction_y_top"] = p.wall_stress_yz.upper[3][s]
 
         dA = p.grid['dx'] * p.grid['dy']
-        comm = p.decomp._mpi_comm
+        comm = p.decomp.comm
         record = {k: comm.allreduce(float(np.sum(v)) * dA, op=MPI.SUM) for k, v in integrands.items()}
         record["vsound"] = comm.allreduce(float(p.v_sound), op=MPI.MAX)
         return record

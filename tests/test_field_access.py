@@ -79,7 +79,7 @@ def _make_problem(periodic):
 @pytest.fixture(params=PERIODIC, ids=lambda per: ''.join('P' if x else 'N' for x in per))
 def qfm(request):
     problem = _make_problem(request.param)
-    return problem.solver.quad_mgr
+    return problem.solver.fields
 
 
 def _grid(qfm, name):

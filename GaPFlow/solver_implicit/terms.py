@@ -22,19 +22,18 @@
 # SOFTWARE.
 #
 
-"""Term definition syntax and the dispatcher for the active terms.
+"""Definition of terms, degrees of freedom and term sets.
 
 - `term()` returns a `TermDef`: the readable unit defined in `physics/term_lib/`. All its functions
   take field names as arguments and return the plain weak-form integrand, contribution =
   sum_q w_q * fun * test_i, test_i = N_i or dN_i/dx, dN_i/dy (`test_deriv`). The sign from
   integration by parts is part of `fun` and `der`.
 - `Term` is the internal object used by the assembly, one or more per `TermDef`.
-- `get_active_terms()` assembles the active terms from the `fem_solver` config flags.
+- `Dof` and `TermSet` describe an equation system, see `equations.py` and `physics/term_lib/__init__.py`.
 """
-import copy
 import inspect
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable, List
 
 import numpy as np
@@ -110,6 +109,18 @@ class Term():
         return (self.depvar_deriv, self.test_deriv)
 
 
+@dataclass(frozen=True)
+class Dof:
+    """Degree of freedom with its residual, both on the same grid."""
+    key: str
+    grid: str  # 'Q1' or 'Q2'
+    res: str
+
+    def __post_init__(self) -> None:
+        if self.grid not in ('Q1', 'Q2'):
+            raise ValueError(f"DOF '{self.key}': grid must be 'Q1' or 'Q2', got {self.grid!r}")
+
+
 def _args(fn: Callable) -> List[str]:
     return list(inspect.signature(fn).parameters)
 
@@ -161,6 +172,19 @@ class TermDef:
     @property
     def dep_vals(self) -> List[str]:
         return sorted({key for t in self.terms for key in t.dep_vals})
+
+    @property
+    def der_vars(self) -> List[str]:
+        """Variables of the derivatives, without those for the gap height (EINM)."""
+        return sorted({var for t in self.terms for var in t.dep_vars})
+
+
+@dataclass(frozen=True)
+class TermSet:
+    """Equations or an optional module (e.g. a stabilization), added with `Equations.add`."""
+    name: str
+    terms: 'list[TermDef]'
+    dofs: 'list[Dof]' = field(default_factory=list)
 
 
 def term(name: str, res: str, pde: str, label: str, fun: Callable, der: 'dict[str, Callable]',
@@ -261,7 +285,7 @@ def check_parts(defs: List[TermDef]) -> None:
 def describe_terms(defs: List[TermDef]) -> str:
     """Overview of the equation system: residual -> pde term (1, 2, ...) -> parts (1.1, 1.2, ...)."""
     test = {None: 'N', 'x': 'dN/dx', 'y': 'dN/dy'}
-    width = max(len(d.name) for d in defs)
+    width = max((len(d.name) for d in defs), default=0)
     lines = []
     for res, pdes in _groups(defs).items():
         lines.append(f'R_{res} = 0:  ' + ' + '.join(pdes).replace('+ -', '- '))
@@ -278,109 +302,3 @@ def describe_terms(defs: List[TermDef]) -> str:
                 if d.note:
                     lines.append(f'    {"":<5} {"":<{width}}  note: {d.note}')
     return '\n'.join(lines)
-
-
-def collect_required_fields(terms: List[Term]):
-    """Collect all quad field keys required by a list of active terms."""
-    plain = set()
-    der = set()
-    for t in terms:
-        for key in t.dep_vals:
-            if key.startswith('d_d'):
-                der.add(key)
-                plain.add(key[5:])
-            else:
-                plain.add(key)
-    return plain, der
-
-
-def get_active_terms(fem_solver: dict) -> List[Term]:
-    """Return the active terms based on the fem_solver config (copies, owned by the solver).
-
-    Base terms:
-    - mass storage, flux, flux height source
-    - momentum storage, pressure gradients
-
-    Physics flags (in fem_solver['physics']):
-    - gap_shear:          Gap-averaged wall shear (wall_stress)
-    - plane_shear:        In-plane viscous diffusion (viscous_*)
-    - inertia:            Momentum convection (convection_*)
-    - body_force:         Body force
-    - squeeze:            Height rate-of-change source in mass and momentum
-
-    Reynolds mode (fem_solver['equations']['reynolds']):
-    - No-squeeze scalar Reynolds equation, DOF `p` only, residual `mass` only.
-      Mutually exclusive with all other physics flags -- see sanitize_fem_solver in io.py.
-    - With cavitation also enabled: DOF `p`, `theta` and the Fischer-Burmeister
-      complementarity condition. If stabilization.mass_supg is also set, adds the UPG terms.
-    """
-    from .physics.term_lib import gen_reynolds, hans, reynolds, shared
-
-    physics = fem_solver['physics']
-    stab = fem_solver['stabilization']
-    cavitation = fem_solver['equations']['cavitation']
-
-    if fem_solver['equations']['reynolds']:
-        if fem_solver['equations']['generalized_reynolds']:
-            m = gen_reynolds.mass
-            defs = [m.storage, m.poiseuille_x, m.poiseuille_y, m.couette_x, m.couette_y,
-                    shared.compl.fischer_burmeister]
-            if stab['mass_supg']:
-                defs += [m.upg_storage, m.upg_couette_x_theta, m.upg_couette_x_rho, m.upg_couette_x_h,
-                         m.upg_poiseuille_x]
-        elif not cavitation:
-            m = reynolds.mass
-            defs = [m.storage, m.poiseuille_x, m.poiseuille_y, m.couette_x, m.couette_y]
-        else:
-            m = reynolds.mass
-            defs = [m.cav_storage, m.poiseuille_x, m.poiseuille_y,
-                    m.cav_couette_x_theta, m.cav_couette_x_rho, m.cav_couette_x_h, m.cav_couette_y,
-                    shared.compl.fischer_burmeister]
-            if stab['mass_supg']:
-                defs += [m.upg_storage, m.upg_couette_x_theta, m.upg_couette_x_rho, m.upg_couette_x_h,
-                         m.upg_poiseuille_x_rho, m.upg_poiseuille_x_h, m.upg_poiseuille_x_eta]
-    else:
-        m, mx, my, oss = hans.mass, hans.mom_x, hans.mom_y, hans.oss_proj
-        if cavitation:
-            defs = [m.cav_storage, m.cav_flux_x, m.cav_flux_y, m.cav_flux_x_h, m.cav_flux_y_h,
-                    shared.compl.fischer_burmeister]
-        else:
-            defs = [m.storage, m.flux_x, m.flux_y, m.flux_x_h, m.flux_y_h]
-        defs += [mx.pressure, mx.storage, my.pressure, my.storage]
-
-        if cavitation and stab['ad']:
-            defs += [m.ad_theta_x, m.ad_theta_y]
-
-        if cavitation and stab['oss']:
-            defs += [oss.advection_x, oss.advection_y, oss.projection,
-                     m.oss_x_theta_x, m.oss_x_theta_y, m.oss_y_theta_x, m.oss_y_theta_y,
-                     m.oss_x_xi, m.oss_y_xi]
-
-        if cavitation and stab['fc']:
-            defs += [m.fc_theta_x, m.fc_theta_y]
-
-        if cavitation and stab['mass_supg']:
-            defs += [m.upg_x_flux_x, m.upg_x_flux_y, m.upg_x_flux_x_h, m.upg_x_flux_y_h,
-                     m.upg_y_flux_x, m.upg_y_flux_y, m.upg_y_flux_x_h, m.upg_y_flux_y_h,
-                     m.upg_x_storage, m.upg_y_storage]
-            if physics['squeeze']:
-                defs += [m.upg_x_squeeze, m.upg_y_squeeze]
-
-        if physics['gap_shear']:
-            defs += [mx.cav_wall_stress, my.cav_wall_stress] if cavitation else [mx.wall_stress, my.wall_stress]
-
-        if physics['plane_shear']:
-            defs += [mx.viscous_x, mx.viscous_y, my.viscous_x, my.viscous_y]
-
-        if physics['inertia']:
-            defs += [mx.convection_x, mx.convection_y, mx.convection_x_h, mx.convection_y_h,
-                     my.convection_x, my.convection_y, my.convection_x_h, my.convection_y_h]
-
-        if physics['body_force']:
-            defs += [mx.body_force, my.body_force]
-
-        if physics['squeeze']:
-            defs += [m.cav_squeeze if cavitation else m.squeeze, mx.squeeze, my.squeeze]
-
-    check_parts(defs)
-    return [copy.copy(t) for d in defs for t in d.terms]

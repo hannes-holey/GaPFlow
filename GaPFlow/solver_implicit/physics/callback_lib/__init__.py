@@ -21,7 +21,7 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 #
-"""Standard callbacks, see `ImplicitSolver.add_callback`."""
+"""Standard callbacks, see `FEMSolver.add_callback`."""
 from .force_balance import ForceBalance
 
 __all__ = ['ForceBalance']

@@ -32,7 +32,8 @@ Keys of the file:
     models.<name>           nodal outputs of models with a stored value (non-pointwise, relaxed, once per step)
     quad.<name>             values at the quad points that the next time step starts from
     callbacks.<name>.<...>  `get_state()` of the callbacks
-    problem.<name>          state of the `Problem` (time, residuals)
+    counters.<name>         time `t` and number of time steps `step`
+    problem.<name>          state of the `Problem` (residuals)
     manifest                callbacks, models and their source code (hash), to warn about changes
 
 Nodal arrays are global and include the ghost nodes. A key that is missing in the file or in the solver gives a
@@ -52,7 +53,7 @@ import numpy.typing as npt
 if TYPE_CHECKING:
     from .model_registry import ModelRegistry
     from .quad_fields import QuadFieldManager
-    from .solver_implicit import ImplicitSolver
+    from .solver import FEMSolver
 
 NDArray = npt.NDArray[np.floating]
 
@@ -108,19 +109,19 @@ def _unflatten(data: dict, prefix: str) -> dict:
     return out
 
 
-def save_state(solver: "ImplicitSolver", path: str, problem_state: Optional[dict] = None) -> None:
+def save_state(solver: "FEMSolver", path: str, problem_state: Optional[dict] = None) -> None:
     """Write a checkpoint (collective).
 
     Parameters
     ----------
-    solver : ImplicitSolver
+    solver : FEMSolver
         Initialized solver.
     path : str
         File name (`.npz`).
     problem_state : dict, optional
         Further values, returned by `load_state`.
     """
-    decomp = solver.problem.decomp
+    decomp = solver.domain
     data = {}
     for key, a in _local_arrays(solver.fields).items():
         if key.startswith('quad.'):
@@ -132,6 +133,7 @@ def save_state(solver: "ImplicitSolver", path: str, problem_state: Optional[dict
     if decomp.rank == 0:
         for name, callback in solver.callbacks.stateful.items():
             data |= _flatten(f'callbacks.{name}', callback.get_state())
+        data |= _flatten('counters', {'t': solver.t, 'step': solver.step})
         data |= _flatten('problem', problem_state or {})
         data['manifest'] = json.dumps({'models': _source_hashes(solver.models),
                                        'callbacks': list(solver.callbacks.stateful)})
@@ -139,10 +141,10 @@ def save_state(solver: "ImplicitSolver", path: str, problem_state: Optional[dict
         np.savez(path, **data)
 
 
-def load_state(solver: "ImplicitSolver", path: str) -> dict:
+def load_state(solver: "FEMSolver", path: str) -> dict:
     """Restore a checkpoint into an initialized solver (collective). Returns `problem_state`."""
-    decomp = solver.problem.decomp
-    comm = decomp._mpi_comm
+    decomp = solver.domain
+    comm = decomp.comm
     fields = solver.fields
     arrays = _local_arrays(fields)
     array_groups = ('dofs', 'fields', 'prev', 'models', 'quad')
@@ -178,6 +180,9 @@ def load_state(solver: "ImplicitSolver", path: str) -> dict:
     for name, callback in callbacks.items():
         if name in manifest['callbacks']:
             callback.set_state(_unflatten(other, f'callbacks.{name}'))
+    counters = _unflatten(other, 'counters')
+    solver.t, solver.step = counters['t'], counters['step']
+    fields.set_field('t', solver.t)
     return _unflatten(other, 'problem')
 
 

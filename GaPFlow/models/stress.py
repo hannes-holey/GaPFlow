@@ -26,14 +26,14 @@
 import numpy as np
 import numpy.typing as npt
 import jax.numpy as jnp
-from jax import vmap, grad, jit, lax
+from jax import vmap, grad, jit
 from jax import Array
 from typing import Optional, Any, Deque
 from muGrid import Field
 
 from .gp import GaussianProcessSurrogate
 from ..logging import get_logger
-from .pressure import eos_pressure, eos_rho  # noqa: F401
+from .pressure import eos_pressure
 from .viscous import stress_bottom, stress_top, stress_avg  # noqa: F401
 from .sound import eos_sound_velocity
 from .viscosity import piezoviscosity, shear_thinning_factor, shear_rate_avg
@@ -86,12 +86,9 @@ class WallStress(GaussianProcessSurrogate):
         self.__pressure = Field(fc.get_real_field('pressure'))
         self.__x = Field(fc.get_real_field('x'))
         self.__y = Field(fc.get_real_field('y'))
-        self.__solution_full = Field(fc.get_real_field('solution'))
 
         self.geo = geo
         self.prop = prop
-        self.custom_fn = None
-        self.theta_index = None
         self.direction = direction
         self.name = f'{direction}z'
 
@@ -130,11 +127,6 @@ class WallStress(GaussianProcessSurrogate):
     # -------------------------
     # Properties
     # -------------------------
-    @property
-    def is_custom(self) -> bool:
-        """True if a user-defined wall stress function is set."""
-        return self.custom_fn is not None
-
     @property
     def full(self) -> NDArray:
         """
@@ -395,25 +387,17 @@ class WallStress(GaussianProcessSurrogate):
             self.__field.pg[self._out_index + 6] = mean[1, :, :]
             self.__field_variance.pg[:] = var
 
-        elif self.is_custom:
-            sol = self.solution
-            j = sol[1] if self.direction == 'x' else sol[2]
-            theta = (self.__solution_full.pg[self.theta_index]
-                     if self.theta_index is not None else np.zeros_like(j))
-            U_bot, U_top = ((self.geo['U_bot'], self.geo['U_top']) if self.direction == 'x'
-                            else (self.geo['V_bot'], self.geo['V_top']))
-            args = (sol[0], theta, j, self.height,
-                    np.full_like(j, U_bot), np.full_like(j, U_top))
-            tau_bot, tau_top = self._walls(*args)
-            self.__field.pg[self._out_index] = np.asarray(tau_bot)
-            self.__field.pg[self._out_index + 6] = np.asarray(tau_top)
-
         else:
             self.__field.pg[self._out_index] = s_bot[self._out_index]
             self.__field.pg[self._out_index + 6] = s_top[self._out_index]
 
+    def set_walls(self, tau_bot: NDArray, delta_tau: NDArray) -> None:
+        """Set the shear stress at the bottom wall and the difference top - bottom."""
+        self.__field.pg[self._out_index] = tau_bot
+        self.__field.pg[self._out_index + 6] = tau_bot + delta_tau
+
     def build_grad(self) -> None:
-        """Point function `f_walls` -> (bottom, top) of a GP or user-defined wall stress, for the implicit solver."""
+        """Point function `f_walls` -> (bottom, top) of a GP wall stress, for the implicit solver."""
 
         if self.is_gp_model:
             X_shift = self.database.X_shift[jnp.array(self.active_dims)]
@@ -433,10 +417,6 @@ class WallStress(GaussianProcessSurrogate):
 
             self.f_walls = lambda rho, jmom, h: (_f(Ytrain_bot, Yshift_bot, rho, jmom, h),
                                                  _f(Ytrain_top, Yshift_top, rho, jmom, h))
-
-        elif self.is_custom:
-            self.f_walls = self.custom_fn
-            self._walls = jit(vmap(vmap(self.f_walls)))
 
 
 class BulkStress(GaussianProcessSurrogate):
@@ -629,7 +609,7 @@ class Pressure(GaussianProcessSurrogate):
             vsound = jnp.sqrt(vsound_squared)
             return vsound
         else:
-            return eos_sound_velocity(self.solution[0], self.prop, self.height).max()
+            return eos_sound_velocity(self.solution[0], self.prop).max()
 
     @property
     def Xtest(self) -> JAXArray:
@@ -702,45 +682,11 @@ class Pressure(GaussianProcessSurrogate):
             self.__field.pg[:] = mean
             self.__field_variance.pg[:] = var
         else:
-            self.__field.pg[:] = eos_pressure(self.solution[0], self.prop, self.height)
-
-    @property
-    def takes_h(self) -> bool:
-        """True if the EoS functions take the gap height as additional argument."""
-        return self.is_gp_model or self.prop['EOS'] == 'user'
-
-    def _build_eos_functions(self, f0) -> None:
-        self.f_point = f0
-        f1 = grad(f0, argnums=0)
-
-        def _newton_invert(p_target, h, rho_init, n_steps=10):
-            def step(rho, _):
-                return rho - (f0(rho, h) - p_target) / f1(rho, h), None
-            rho, _ = lax.scan(step, rho_init, None, length=n_steps)
-            return rho
-
-        vmap2 = lambda f: jit(vmap(vmap(f, in_axes=(0, 0)), in_axes=(0, 0)))
-        vmap2_inv = lambda f: jit(vmap(vmap(f, in_axes=(0, 0, 0)), in_axes=(0, 0, 0)))
-
-        self.p_from_rho = vmap2(f0)
-        self.dp_drho = vmap2(f1)
-        self.rho_from_p = vmap2_inv(_newton_invert)
-
-    def _check_user_eos(self, rtol: float = 1e-6) -> None:
-        """Check monotonicity and the numerical inverse of a user EoS around rho_init."""
-        rho = self.prop['rho_init'] * np.linspace(0.9, 1.1, 21)[None, :]
-        h_inner = self.height[1:-1, 1:-1]
-        for h in (np.min(h_inner), np.max(h_inner)):
-            h_arr = np.full_like(rho, h)
-            p = np.asarray(self.p_from_rho(rho, h_arr))
-            dp = np.asarray(self.dp_drho(rho, h_arr))
-            rho_back = np.asarray(self.rho_from_p(p, h_arr, np.full_like(rho, self.prop['rho_init'])))
-            if not np.all(dp > 0.0):
-                raise ValueError(f"Custom EOS is not strictly increasing in rho (h={h:.3e}).")
-            if not np.allclose(rho_back, rho, rtol=rtol, atol=0.0):
-                raise ValueError(f"Custom EOS: numerical inverse rho(p) failed (h={h:.3e}).")
+            self.__field.pg[:] = eos_pressure(self.solution[0], self.prop)
 
     def build_grad(self) -> None:
+        """Point function `f_point(rho, h)` of a GP pressure and the same for nodal arrays, `p_from_rho`, for the
+        implicit solver."""
 
         if self.is_gp_model:
             X_shift = self.database.X_shift[jnp.array(self.active_dims)]  # [rho_shift, h_shift]
@@ -751,22 +697,8 @@ class Pressure(GaussianProcessSurrogate):
                                     (h - X_shift[1]) / X_scale[1]])
                 return self.gp.predict(self.Ytrain, x_norm[None, :]).squeeze() * self.Yscale + self.Yshift
 
-            self._build_eos_functions(f0)
-
-        elif self.prop['EOS'] == 'user':
-            self._build_eos_functions(lambda rho, h: eos_pressure(rho, self.prop, h))
-            self._check_user_eos()
-
-        else:
-
-            f0 = lambda rho: eos_pressure(rho, self.prop)
-            f1 = grad(f0, argnums=0)
-
-            vmap2 = lambda f: jit(vmap(vmap(f, in_axes=0), in_axes=0))
-
-            self.p_from_rho = vmap2(f0)
-            self.dp_drho = vmap2(f1)
-            self.rho_from_p = vmap2(lambda p: eos_rho(p, self.prop))
+            self.f_point = f0
+            self.p_from_rho = jit(vmap(vmap(f0)))
 
 
 class LateralStress(GaussianProcessSurrogate):

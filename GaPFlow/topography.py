@@ -22,7 +22,6 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 #
-import copy
 import os
 from typing import Tuple, Any
 import numpy as np
@@ -289,17 +288,24 @@ class Topography:
             'explicit', or 'fem': the implicit solver computes gap height and deformation and copies them here.
         """
         self._decomp = decomp
-        self._implicit = False  # set at the end
+        self._solver = solver
         self._topo_field = fc.get_real_field('topography')
         self.__field = Field(self._topo_field)
 
         self.dx = grid['dx']
         self.dy = grid['dy']
-        self.h0 = 0.
-
         self.elastic = prop['elastic']['enabled']
+        self.set_initial_height(grid, geo, force_balance)
 
-        xx, yy = decomp.xx, decomp.yy
+        if self.elastic and solver == 'explicit':
+            self.init_elastic(prop, grid, decomp, fc)
+
+    def set_initial_height(self, grid: dict, geo: dict, force_balance: dict = None) -> None:
+        """Gap height as given by the geometry settings."""
+        self._implicit = False  # set at the end
+        self.h0 = 0.
+        self.deformation = np.zeros_like(self.h)
+        xx, yy = self._decomp.xx, self._decomp.yy
 
         idc = force_balance is not None and force_balance['init_dry_contact']
         if idc and idc['enabled'] and idc['use_deformed_height']:
@@ -316,11 +322,8 @@ class Topography:
             h, dh_dx, dh_dy = self.compute_topography(xx, grid, geo, yy)
             self.set_local_topography(h, dh_dx, dh_dy)
 
-        if self.elastic and solver == 'explicit':
-            self.init_elastic(prop, grid, decomp, fc)
-
         self.check_flip(geo)
-        self._implicit = solver == 'fem'
+        self._implicit = self._solver == 'fem'
 
     def set_local_topography(self, h, dh_dx, dh_dy):
         """Sets local topography field.
@@ -356,7 +359,6 @@ class Topography:
             E=prop['elastic']['E'],
             v=prop['elastic']['v'],
             alpha_underrelax=prop['elastic']['alpha_underrelax'],
-            grid=grid,
             n_images=prop['elastic']['n_images'],
             decomp=decomp,
             thickness=prop['elastic']['thickness'],
@@ -566,7 +568,7 @@ class Topography:
 
         if d is not None and d.size > 1:
             val = self.__pressure.pg[i, j] if owns else None
-            comm = d._mpi_comm
+            comm = d.comm
             root = comm.allgather(owns).index(True)
             return float(comm.bcast(val, root=root))
         else:
@@ -579,7 +581,7 @@ class Topography:
 
         if d is not None and d.size > 1:
             val = deformation[i, j] if owns else None
-            comm = d._mpi_comm
+            comm = d.comm
             root = comm.allgather(owns).index(True)
             return float(comm.bcast(val, root=root))
         else:
@@ -737,7 +739,6 @@ class ElasticDeformation:
                  E: float,
                  v: float,
                  alpha_underrelax: float,
-                 grid: dict,
                  n_images: int,
                  decomp: DomainDecomposition,
                  thickness: float = None,
@@ -753,8 +754,6 @@ class ElasticDeformation:
             Poisson's ratio.
         alpha_underrelax : float
             Underrelaxation factor.
-        grid : dict
-            Parameters controlling spatial discretization.
         n_images : int
             Number of periodic images for semi-periodic grids.
         decomp : DomainDecomposition
@@ -764,30 +763,29 @@ class ElasticDeformation:
             for the periodic case, giving a finite q=0 stiffness under uniform pressure.
         """
 
-        self.area_per_cell = grid['dx'] * grid['dy']
+        self.area_per_cell = decomp.dx * decomp.dy
         self.alpha_underrelax = alpha_underrelax
         self.decomp = decomp
 
         # Use inner grid size (without ghost cells) for FFT computation
-        Nx, Ny = grid['Nx'], grid['Ny']
+        Nx, Ny = decomp.nb_domain_grid_pts
         self._Nx = Nx
         self._Ny = Ny
 
         # For underrelaxation, store previous displacement (with ghost cells)
         self.u_prev = u_init
 
-        perX = grid['bc_xE'][0] == 'P'
-        perY = grid['bc_yS'][0] == 'P'
+        perX, perY = decomp.periodic_x, decomp.periodic_y
+        Lx, Ly = decomp.Lx, decomp.Ly
 
         young_effective = E / (1 - v**2)
 
         # check for semi-periodic 1D cases where direction with N=1 is marked as periodic
-        if (perX != perY) and ((perY and grid['Ny'] == 1) or (perX and grid['Nx'] == 1)):
-            grid = copy.deepcopy(grid)  # do not modify original grid
+        if (perX != perY) and ((perY and Ny == 1) or (perX and Nx == 1)):
             if perY:
-                grid['Ly'] = 1.0
+                Ly = 1.0
             else:
-                grid['Lx'] = 1.0
+                Lx = 1.0
 
         # Create FFTDomainTranslation for MPI redistribution
         self.fft_translation = FFTDomainTranslation(decomp)
@@ -799,7 +797,7 @@ class ElasticDeformation:
                 self.ElDef = PeriodicFFTElasticHalfSpace(
                     nb_grid_pts=(Nx, Ny),
                     young=E,
-                    physical_sizes=(grid['Lx'], grid['Ly']),
+                    physical_sizes=(Lx, Ly),
                     thickness=thickness,
                     poisson=v,
                     fftengine=fftengine
@@ -808,7 +806,7 @@ class ElasticDeformation:
                 self.ElDef = PeriodicFFTElasticHalfSpace(
                     nb_grid_pts=(Nx, Ny),
                     young=young_effective,
-                    physical_sizes=(grid['Lx'], grid['Ly']),
+                    physical_sizes=(Lx, Ly),
                     stiffness_q0=0.0,
                     fftengine=fftengine
                 )
@@ -817,7 +815,7 @@ class ElasticDeformation:
             self.ElDef = SemiPeriodicFFTElasticHalfSpace(
                 nb_grid_pts=(Nx, Ny),
                 young=young_effective,
-                physical_sizes=(grid['Lx'], grid['Ly']),
+                physical_sizes=(Lx, Ly),
                 periodicity=(perX, perY),
                 n_images=n_images,
                 fftengine=fftengine
@@ -827,7 +825,7 @@ class ElasticDeformation:
             self.ElDef = FreeFFTElasticHalfSpace(
                 nb_grid_pts=(Nx, Ny),
                 young=young_effective,
-                physical_sizes=(grid['Lx'], grid['Ly']),
+                physical_sizes=(Lx, Ly),
                 fftengine=fftengine
             )
 

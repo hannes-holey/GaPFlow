@@ -227,9 +227,6 @@ def test_fem_vs_explicit_jx(comparison):
 @pytest.fixture(scope="module")
 def poiseuille_problem():
     problem = Problem.from_yaml(str(CONFIG_DIR / "poiseuille_2d_body_force.yaml"))
-    problem.q[0][:] = 1.0
-    problem.q[1][:] = 0.0
-    problem.q[2][:] = 0.0
     problem.run()
     return problem
 
@@ -265,9 +262,6 @@ def test_poiseuille_velocity_profile(poiseuille_problem):
 @pytest.fixture(scope="module")
 def couette_problem():
     problem = Problem.from_yaml(str(CONFIG_DIR / "couette_2d_wall_velocity.yaml"))
-    problem.q[0][:] = 1.0
-    problem.q[1][:] = 0.0
-    problem.q[2][:] = 0.0
     problem.run()
     return problem
 
@@ -324,7 +318,7 @@ def _venturi_topography(xx):
 def bernoulli_problem():
     problem = Problem.from_yaml(str(CONFIG_DIR / "bernoulli_venturi.yaml"))
     problem.solver.fields.set_field('h_init', _venturi_topography(problem.topo.xx), padded=True)
-    problem.q[1][:] = _RHO0 * _V_INLET
+    problem.solver.fields.set_field('jx', _RHO0 * _V_INLET)
     problem.run()
     return problem
 
