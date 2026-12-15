@@ -45,9 +45,6 @@ NDArray = npt.NDArray[np.floating]
 # Keys of `der` that are derivatives with respect to the gap height (EINM)
 H_KEYS = ('h', 'd_dx_h', 'd_dy_h')
 
-# Term arguments provided as scalars by `ImplicitSolver._build_terms`, not as quad fields
-SCALAR_KEYS = ('dt', 'ad_alpha', 'fc_beta', 'p_cav', 'fb_p_ref', 'dx', 'dy')
-
 
 class Term():
     def __init__(self,
@@ -292,7 +289,7 @@ def collect_required_fields(terms: List[Term]):
             if key.startswith('d_d'):
                 der.add(key)
                 plain.add(key[5:])
-            elif key not in SCALAR_KEYS:
+            else:
                 plain.add(key)
     return plain, der
 

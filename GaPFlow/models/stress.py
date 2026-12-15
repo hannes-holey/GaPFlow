@@ -34,10 +34,7 @@ from muGrid import Field
 from .gp import GaussianProcessSurrogate
 from ..logging import get_logger
 from .pressure import eos_pressure, eos_rho  # noqa: F401
-from .viscous import (stress_bottom, stress_top, stress_avg,  # noqa: F401
-                      stress_top_xz, stress_bottom_xz,
-                      stress_top_yz, stress_bottom_yz,
-                      get_shear_viscosity)
+from .viscous import stress_bottom, stress_top, stress_avg  # noqa: F401
 from .sound import eos_sound_velocity
 from .viscosity import piezoviscosity, shear_thinning_factor, shear_rate_avg
 
@@ -407,19 +404,18 @@ class WallStress(GaussianProcessSurrogate):
                             else (self.geo['V_bot'], self.geo['V_top']))
             args = (sol[0], theta, j, self.height,
                     np.full_like(j, U_bot), np.full_like(j, U_top))
-            tau_bot = np.asarray(self.tau_bot(*args))
-            self.__field.pg[self._out_index] = tau_bot
-            self.__field.pg[self._out_index + 6] = tau_bot + np.asarray(self.tau(*args))
+            tau_bot, tau_top = self._walls(*args)
+            self.__field.pg[self._out_index] = np.asarray(tau_bot)
+            self.__field.pg[self._out_index + 6] = np.asarray(tau_top)
 
         else:
             self.__field.pg[self._out_index] = s_bot[self._out_index]
             self.__field.pg[self._out_index + 6] = s_top[self._out_index]
 
     def build_grad(self) -> None:
-        """Build JIT-compiled gradient functions for wall stress."""
+        """Point function `f_walls` -> (bottom, top) of a GP or user-defined wall stress, for the implicit solver."""
 
         if self.is_gp_model:
-            jmom_name = 'j' + self.direction
             X_shift = self.database.X_shift[jnp.array(self.active_dims)]
             X_scale = self.database.X_scale[jnp.array(self.active_dims)]
 
@@ -435,98 +431,12 @@ class WallStress(GaussianProcessSurrogate):
                 ])
                 return self.gp.predict(Ytrain_col, x_norm[None, :]).squeeze() * self.Yscale + Yshift
 
-            f_bot = lambda rho, jmom, h: _f(Ytrain_bot, Yshift_bot, rho, jmom, h)
-            f_top = lambda rho, jmom, h: _f(Ytrain_top, Yshift_top, rho, jmom, h)
-            f_gap = lambda rho, jmom, h: f_top(rho, jmom, h) - f_bot(rho, jmom, h)
-
-            f_gap_drho = grad(f_gap, argnums=0)
-            f_gap_djmom = grad(f_gap, argnums=1)
-            f_gap_dh = grad(f_gap, argnums=2)
-            f_bot_drho = grad(f_bot, argnums=0)
-            f_bot_djmom = grad(f_bot, argnums=1)
-            f_bot_dh = grad(f_bot, argnums=2)
-            zero = lambda rho, jmom, h: jnp.zeros(())
-
-            vmap2 = lambda f: jit(vmap(vmap(f, in_axes=(0, 0, 0)), in_axes=(0, 0, 0)))
-
-            self.tau = vmap2(f_gap)
-            self.tau_bot = vmap2(f_bot)
-            self.dtau_drho = vmap2(f_gap_drho)
-            self.dtau_dtheta = vmap2(zero)
-            self.dtau_dh = vmap2(f_gap_dh)
-            self.dtau_bot_drho = vmap2(f_bot_drho)
-            self.dtau_bot_dtheta = vmap2(zero)
-            self.dtau_bot_dh = vmap2(f_bot_dh)
-            setattr(self, f'dtau_d{jmom_name}', vmap2(f_gap_djmom))
-            setattr(self, f'dtau_bot_d{jmom_name}', vmap2(f_bot_djmom))
+            self.f_walls = lambda rho, jmom, h: (_f(Ytrain_bot, Yshift_bot, rho, jmom, h),
+                                                 _f(Ytrain_top, Yshift_top, rho, jmom, h))
 
         elif self.is_custom:
-            fn = self.custom_fn
-            f_bot = lambda rho, theta, j, h, U_bot, U_top: fn(rho, theta, j, h, U_bot, U_top)[0]
-            f_top = lambda rho, theta, j, h, U_bot, U_top: fn(rho, theta, j, h, U_bot, U_top)[1]
-            f_gap = lambda *args: f_top(*args) - f_bot(*args)
-
-            vmap2 = lambda f: jit(vmap(vmap(f)))
-            jmom_name = 'j' + self.direction
-
-            self.tau = vmap2(f_gap)
-            self.tau_bot = vmap2(f_bot)
-            for argnum, var in enumerate(['rho', 'theta', jmom_name, 'h']):
-                setattr(self, f'dtau_d{var}', vmap2(grad(f_gap, argnums=argnum)))
-                setattr(self, f'dtau_bot_d{var}', vmap2(grad(f_bot, argnums=argnum)))
-
-        else:
-            stress_top_fn = globals()[f'stress_top_{self.direction}z']
-            stress_bot_fn = globals()[f'stress_bottom_{self.direction}z']
-            der_vars = ['rho', 'j' + self.direction, 'theta', 'h']
-            der_arg_idx = [0, 1 if self.direction == 'x' else 2, 10, 3]
-            freeze_gradient = self.prop['viscosity']['freeze_gradient']
-            underrelax_gradient_value = self.prop['viscosity']['underrelax_gradient_value']
-            alpha_underrelax = self.prop['viscosity']['alpha_underrelax']
-
-            def _eta(rho, dp_dx, dp_dy, h, eta_in):
-                # eta_in is the (possibly underrelaxed) viscosity field from Viscosity.eta.
-                if freeze_gradient:
-                    return eta_in
-                p = eos_pressure(rho, self.prop, h)
-                eta_live = get_shear_viscosity(self.prop, p, dp_dx, dp_dy, h,
-                                               self.geo['U_bot'], self.geo['V_bot'],
-                                               self.geo['U_top'], self.geo['V_top'])
-                if underrelax_gradient_value:
-                    eta_scaled = eta_live * alpha_underrelax
-                    return eta_in + (eta_scaled - lax.stop_gradient(eta_scaled))
-                return eta_live
-
-            # central functions: only argument difference for x/y is dh
-            def _tau(rho, jx, jy, h, dh, U_bot, V_bot, U_top, V_top, Ls, theta, dp_dx, dp_dy, eta_in):
-                eta = _eta(rho, dp_dx, dp_dy, h, eta_in) * (1.0 - theta)
-                q = jnp.array([rho * (1.0 - theta), jx, jy])
-                h_arr = jnp.array([h, dh])
-                tau_top = stress_top_fn(q, h_arr, U_bot, V_bot, U_top, V_top, eta, self.prop['bulk'], 0.0, Ls)
-                tau_bot = stress_bot_fn(q, h_arr, U_bot, V_bot, U_top, V_top, eta, self.prop['bulk'], 0.0, Ls)
-                return (tau_top - tau_bot)
-
-            # required for energy
-            def _tau_bot(rho, jx, jy, h, dh, U_bot, V_bot, U_top, V_top, Ls, theta, dp_dx, dp_dy, eta_in):
-                eta = _eta(rho, dp_dx, dp_dy, h, eta_in) * (1.0 - theta)
-                q = jnp.array([rho * (1.0 - theta), jx, jy])
-                h_arr = jnp.array([h, dh])
-                tau_bot = stress_bot_fn(q, h_arr, U_bot, V_bot, U_top, V_top, eta, self.prop['bulk'], 0.0, Ls)
-                return tau_bot
-
-            vmap2 = lambda f: vmap(vmap(f))  # no map_axes required since we broadcast all args to quad fields
-
-            # tau and its gradients
-            setattr(self, 'tau', jit(vmap2(_tau)))
-            for i, var in enumerate(der_vars):
-                idx = der_arg_idx[i]
-                setattr(self, f'dtau_d{var}', jit(vmap2(grad(_tau, argnums=idx))))
-
-            # tau_bot and its gradients
-            setattr(self, 'tau_bot', jit(vmap2(_tau_bot)))
-            for i, var in enumerate(der_vars):
-                idx = der_arg_idx[i]
-                setattr(self, f'dtau_bot_d{var}', jit(vmap2(grad(_tau_bot, argnums=idx))))
+            self.f_walls = self.custom_fn
+            self._walls = jit(vmap(vmap(self.f_walls)))
 
 
 class BulkStress(GaussianProcessSurrogate):
@@ -857,77 +767,6 @@ class Pressure(GaussianProcessSurrogate):
             self.p_from_rho = vmap2(f0)
             self.dp_drho = vmap2(f1)
             self.rho_from_p = vmap2(lambda p: eos_rho(p, self.prop))
-
-
-class Viscosity():
-
-    def __init__(self,
-                 fc: Any,
-                 prop: dict) -> None:
-        self.__field = fc.real_field('shear_viscosity')
-        self.prop = prop
-        self.eta_prev = None
-        # Fixed relaxation target (e.g. piezoviscosity at a frozen, converged
-        # pressure). None (default): relax towards the live piezoviscosity
-        # computed below, as before. Set externally to relax towards this
-        # instead, ignoring the freshly computed shear_viscosity.
-        self.eta_target = None
-
-    @property
-    def shear_viscosity(self) -> NDArray:
-        """Shear viscosity field."""
-        return self.__field.pg
-
-    def update(self,
-               pressure: NDArray,
-               dp_dx: NDArray,
-               dp_dy: NDArray,
-               height: NDArray,
-               U_bot: float,
-               V_bot: float,
-               U_top: float = 0.0,
-               V_top: float = 0.0) -> None:
-        """Update shear viscosity field using piezoviscosity and shear-thinning."""
-        # piezoviscosity
-        if 'piezo' in self.prop.keys():
-            mu0 = piezoviscosity(pressure,
-                                 self.prop['shear'],
-                                 self.prop['piezo'])
-        else:
-            mu0 = self.prop['shear']
-
-        # shear-thinning
-        if 'thinning' in self.prop.keys():
-            shear_rate = shear_rate_avg(dp_dx,
-                                        dp_dy,
-                                        height,
-                                        np.hypot(U_bot, V_bot),
-                                        np.hypot(U_top, V_top),
-                                        mu0)
-
-            shear_viscosity = mu0 * shear_thinning_factor(shear_rate, mu0,
-                                                          self.prop['thinning'])
-        else:
-            shear_viscosity = mu0
-
-        shear_viscosity = np.broadcast_to(shear_viscosity, pressure.shape)
-
-        if self.eta_target is not None:
-            shear_viscosity = self.eta_target
-
-        # underrelaxation
-        alpha = self.prop['viscosity']['alpha_underrelax']
-        if self.eta_prev is None:
-            self.eta_prev = shear_viscosity
-        shear_viscosity = (1 - alpha) * self.eta_prev + alpha * shear_viscosity
-        self.eta_prev = np.copy(shear_viscosity)
-
-        self.__field.pg[:] = shear_viscosity
-
-    @property
-    def eta(self) -> NDArray:
-        """Alias for shear_viscosity for cleaner access."""
-        return self.__field.pg
 
 
 class LateralStress(GaussianProcessSurrogate):

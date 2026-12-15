@@ -46,7 +46,8 @@ poiseuille_x = term(
     fun=lambda rho, h, eta, d_dx_p: -rho * h ** 3 / (12 * eta) * d_dx_p,
     der={
         'd_dx_p': lambda rho, h, eta: -rho * h ** 3 / (12 * eta),
-        'p': lambda drho_dp, h, eta, d_dx_p: -drho_dp * h ** 3 / (12 * eta) * d_dx_p,
+        'p': lambda rho, drho_dp, h, eta, deta_dp, d_dx_p:
+            -(drho_dp - rho * deta_dp / eta) * h ** 3 / (12 * eta) * d_dx_p,
     })
 
 poiseuille_y = term(
@@ -55,7 +56,8 @@ poiseuille_y = term(
     fun=lambda rho, h, eta, d_dy_p: -rho * h ** 3 / (12 * eta) * d_dy_p,
     der={
         'd_dy_p': lambda rho, h, eta: -rho * h ** 3 / (12 * eta),
-        'p': lambda drho_dp, h, eta, d_dy_p: -drho_dp * h ** 3 / (12 * eta) * d_dy_p,
+        'p': lambda rho, drho_dp, h, eta, deta_dp, d_dy_p:
+            -(drho_dp - rho * deta_dp / eta) * h ** 3 / (12 * eta) * d_dy_p,
     })
 
 couette_x = term(
@@ -189,11 +191,12 @@ upg_poiseuille_x_h = term(
 
 upg_poiseuille_x_eta = term(
     name='reynolds.mass.upg_poiseuille_x_eta', res='mass', test_deriv='x',
-    pde=UPG_POISEUILLE, label='UPG Poiseuille', part='3/3: eta gradient', note='eta frozen',
-    fun=lambda tau_upg, rho, h, eta, d_dx_eta, d_dx_p:
-        -tau_upg * rho * h ** 3 / (12 * eta ** 2) * d_dx_eta * d_dx_p,
+    pde=UPG_POISEUILLE, label='UPG Poiseuille', part='3/3: eta gradient', note='eta, deta_dp, deta_dh frozen',
+    fun=lambda tau_upg, rho, h, eta, deta_dp, deta_dh, d_dx_h, d_dx_p:
+        -tau_upg * rho * h ** 3 / (12 * eta ** 2) * (deta_dp * d_dx_p + deta_dh * d_dx_h) * d_dx_p,
     der={
-        'd_dx_p': lambda tau_upg, rho, h, eta, d_dx_eta: -tau_upg * rho * h ** 3 / (12 * eta ** 2) * d_dx_eta,
-        'p': lambda tau_upg, drho_dp, h, eta, d_dx_eta, d_dx_p:
-            -tau_upg * drho_dp * h ** 3 / (12 * eta ** 2) * d_dx_eta * d_dx_p,
+        'd_dx_p': lambda tau_upg, rho, h, eta, deta_dp, deta_dh, d_dx_h, d_dx_p:
+            -tau_upg * rho * h ** 3 / (12 * eta ** 2) * (2 * deta_dp * d_dx_p + deta_dh * d_dx_h),
+        'p': lambda tau_upg, drho_dp, h, eta, deta_dp, deta_dh, d_dx_h, d_dx_p:
+            -tau_upg * drho_dp * h ** 3 / (12 * eta ** 2) * (deta_dp * d_dx_p + deta_dh * d_dx_h) * d_dx_p,
     })

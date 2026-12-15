@@ -21,224 +21,173 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 #
+"""Checkpoints of the implicit solver: data only, in one `.npz` file.
 
-# flake8: noqa: W503
+For a restart, set up the same problem again and load the file. The number of processes may differ.
 
-"""Warm-restart checkpointing for the FEM solver.
+Keys of the file:
+    dofs.<name>             nodal values of the DOFs
+    fields.<name>           all added fields
+    prev.<name>             nodal values of the previous time step
+    models.<name>           nodal outputs of models with a stored value (non-pointwise, relaxed, once per step)
+    quad.<name>             values at the quad points that the next time step starts from
+    callbacks.<name>.<...>  `get_state()` of the callbacks
+    problem.<name>          state of the `Problem` (time, residuals)
+    manifest                callbacks, models and their source code (hash), to warn about changes
 
-`save_state`/`load_state` persist everything needed to resume a simulation:
-Newton solution variables (nodal DOFs `jx`, `jy`, `p`, ...), elastic/viscosity
-state, force-balance state, and scalar time-stepping/controller state.
-Independent of the regular sol.nc / topo.nc output.
-
-`CHECKPOINT_FIELD_REGISTRY` is the single source of truth for what is saved:
-each entry names one piece of state by its dotted `source` path off `solver`,
-and a `type` -- 'field'/'field_P2' for a P1/P2 array (gathered/scattered with
-ghosts via `DomainDecomposition.gather_global_padded`/`scatter_global_padded`,
-so no ghost re-derivation is needed after restore), or 'scalar' for a plain
-value written directly into the .npz.
-
-Presence, not a separate condition flag, decides whether an entry
-participates: if `source` doesn't resolve (missing attribute/dict key) or
-resolves to None, save skips it; on load, a key missing from the file is
-skipped too. E.g. `topo.deformation` only exists once elastic deformation is
-enabled, `nodal_fields['E']` only exists once the energy equation is active --
-no separate `elastic`/`force_balance` flags need to be tracked.
+Nodal arrays are global and include the ghost nodes. A key that is missing in the file or in the solver gives a
+warning only.
 """
 
+import hashlib
+import inspect
+import json
 import os
-from collections import deque
-from typing import TYPE_CHECKING
+import warnings
+from typing import Dict, Optional, TYPE_CHECKING
 
 import numpy as np
 import numpy.typing as npt
 
 if TYPE_CHECKING:
+    from .model_registry import ModelRegistry
+    from .quad_fields import QuadFieldManager
     from .solver_implicit import ImplicitSolver
 
 NDArray = npt.NDArray[np.floating]
 
 
-CHECKPOINT_FIELD_REGISTRY = {
-    # Newton DOFs
-    'nodal__jx': {'type': 'nodal_P2', 'source': 'quad_mgr.nodal_fields["jx"].pg'},
-    'nodal__jy': {'type': 'nodal_P2', 'source': 'quad_mgr.nodal_fields["jy"].pg'},
-    'nodal__p': {'type': 'nodal', 'source': 'quad_mgr.nodal_fields["p"].pg'},
-    'nodal__E': {'type': 'nodal', 'source': 'quad_mgr.nodal_fields["E"].pg'},
-    'nodal__theta': {'type': 'nodal', 'source': 'quad_mgr.nodal_fields["theta"].pg'},
-    'nodal__xi': {'type': 'nodal', 'source': 'quad_mgr.nodal_fields["xi"].pg'},
+def _local_arrays(fields: "QuadFieldManager") -> Dict[str, NDArray]:
+    """File key -> array of this rank (view)."""
+    stored = [model for model in fields.models.models.values()
+              if model.pointwise and model.connected and model.has_state]
+    stored_outputs = [name for model in stored for name in model.output_keys]
+    nodal = {'dofs': fields.variables, 'fields': fields.added_fields, 'prev': fields.prev_keys,
+             'models': fields.nodal_outputs + stored_outputs}
+    arrays = {f'{group}.{name}': fields.nf(name) for group, names in nodal.items() for name in names}
 
-    # topography / elastic / viscosity state
-    'h': {'type': 'field', 'source': 'problem.topo.h'},
-    'deformation': {'type': 'field', 'source': 'problem.topo.deformation'},
-    'h_undeformed': {'type': 'field', 'source': 'problem.topo.h_undeformed'},
-    'u_prev': {'type': 'field', 'source': 'problem.topo.ElasticDeformation.u_prev'},
-    'eta_prev': {'type': 'field', 'source': 'problem.viscosity.eta_prev'},
-    'shear_viscosity': {'type': 'field_inplace', 'source': 'problem.viscosity.shear_viscosity'},
-
-    # force balance
-    'h0': {'type': 'scalar', 'source': 'problem.topo.h0'},
-    'rhv_history': {'type': 'scalar', 'source': 'problem.topo.rhv_history'},
-    'fb_h0_prev': {'type': 'scalar', 'source': 'problem.topo._fb_controller._h0_prev'},
-    'fb_bisect_phase': {'type': 'scalar', 'source': 'problem.topo._fb_controller.controller.phase'},
-    'fb_bisect_step': {'type': 'scalar', 'source': 'problem.topo._fb_controller.controller.step'},
-    'fb_bisect_last_dh0': {'type': 'scalar',
-                           'source': 'problem.topo._fb_controller.controller.last_dh0'},
-    'fb_bisect_last_residual_sign': {'type': 'scalar',
-                                     'source': 'problem.topo._fb_controller.controller.last_residual_sign'},
-    'fb_bisect_sum_alpha': {'type': 'scalar',
-                            'source': 'problem.topo._fb_controller.controller.sum_alpha'},
-    'fb_bisect_h_min_step_divisor': {'type': 'scalar',
-                                     'source': 'problem.topo._fb_controller.controller.h_min_step_divisor'},
-
-    # time-stepping / convergence bookkeeping
-    'step': {'type': 'scalar', 'source': 'problem.step'},
-    'simtime': {'type': 'scalar', 'source': 'problem.simtime'},
-    'dt': {'type': 'scalar', 'source': 'problem.dt'},
-    'residual': {'type': 'scalar', 'source': 'problem.residual'},
-    'residual_buffer': {'type': 'scalar', 'source': 'problem.residual_buffer'},
-    'kinetic_energy_old': {'type': 'scalar', 'source': 'problem.kinetic_energy_old'},
-}
+    start_values = {name[:-5] for name in fields.prev_keys} | set(stored_outputs)
+    arrays |= {f'quad.{name}': fields.qf(name) for name in sorted(start_values) if name in fields.quad_fields}
+    return arrays
 
 
-def _walk(obj, part: str):
-    """Advance one dotted-path segment, e.g. 'nodal_fields["jx"]' or 'topo'."""
-    if '[' in part:
-        attr, key = part.split('[')
-        return getattr(obj, attr)[key.strip('"]')]
-    return getattr(obj, part)
+def _source_hashes(models: "ModelRegistry") -> Dict[str, Optional[str]]:
+    def source_hash(fn):
+        try:
+            return hashlib.sha1(inspect.getsource(fn).encode()).hexdigest()
+        except (OSError, TypeError):  # source not available
+            return None
+    return {key: source_hash(model.fn) for key, model in models.models.items()}
 
 
-def _resolve(solver: "ImplicitSolver", source: str):
-    """Resolve a dotted path off `solver`, e.g. 'problem.topo.h0' or
-    'quad_mgr.nodal_fields["jx"].pg'."""
-    obj = solver
-    for part in source.split('.'):
-        obj = _walk(obj, part)
-    return obj
+def _flatten(prefix: str, state: dict) -> dict:
+    out = {}
+    for name, value in state.items():
+        key = f'{prefix}.{name}'
+        if isinstance(value, dict):
+            out |= _flatten(key, value)
+            continue
+        out[key] = np.asarray(value)
+        if out[key].dtype == object:
+            raise TypeError(f"checkpoint: '{key}' has type {type(value).__name__}, "
+                            "possible are numbers, strings, arrays and lists of numbers")
+    return out
 
 
-def _resolve_parent(solver: "ImplicitSolver", source: str):
-    """Split a dotted path into (parent object, final attribute name), or
-    (None, None) if any segment along the path is missing -- e.g. a rank
-    that owns no ForceBalance controller. The final segment must be a plain
-    attribute, not a bracketed key."""
-    *parents, attr = source.split('.')
-    obj = solver
-    try:
-        for part in parents:
-            obj = _walk(obj, part)
-    except (AttributeError, KeyError):
-        return None, None
-    return obj, attr
+def _unflatten(data: dict, prefix: str) -> dict:
+    """Nested dict of all entries below `prefix`, scalars as Python objects."""
+    out = {}
+    for key, value in data.items():
+        if not key.startswith(f'{prefix}.'):
+            continue
+        *path, name = key[len(prefix) + 1:].split('.')
+        level = out
+        for part in path:
+            level = level.setdefault(part, {})
+        level[name] = value.item() if value.ndim == 0 else value
+    return out
 
 
-def _try_resolve(solver: "ImplicitSolver", source: str):
-    """Resolve `source`, returning None if any segment along the path is missing."""
-    try:
-        return _resolve(solver, source)
-    except (AttributeError, KeyError):
-        return None
+def save_state(solver: "ImplicitSolver", path: str, problem_state: Optional[dict] = None) -> None:
+    """Write a checkpoint (collective).
 
-
-# =========================================================================
-# Save
-# =========================================================================
-
-def save_state(solver: "ImplicitSolver", path: str) -> None:
-    """Gather all checkpoint state to rank 0 and write a single `.npz`."""
-
+    Parameters
+    ----------
+    solver : ImplicitSolver
+        Initialized solver.
+    path : str
+        File name (`.npz`).
+    problem_state : dict, optional
+        Further values, returned by `load_state`.
+    """
     decomp = solver.problem.decomp
     data = {}
-
-    for key, entry in CHECKPOINT_FIELD_REGISTRY.items():
-        value = _try_resolve(solver, entry['source'])
-        if value is None:
-            continue
-        field_type = entry['type']
-        if field_type in ('nodal', 'nodal_P2'):
-            value = decomp.gather_global_padded(value[0], P2=(field_type == 'nodal_P2'))
-        elif field_type in ('field', 'field_inplace'):
-            value = decomp.gather_global_padded(value)
-        if decomp.rank == 0:
-            data[key] = value
-
-    xx = decomp.gather_global(decomp.xx)
-    yy = decomp.gather_global(decomp.yy)
-    rho = decomp.gather_global_padded(solver.quad_mgr.get('rho', 'node'))
-
-    wsx, wsy = solver.problem.wall_stress_xz, solver.problem.wall_stress_yz
-    tau_xz_net = decomp.gather_global_padded(wsx.upper[wsx._out_index] - wsx.lower[wsx._out_index])
-    tau_yz_net = decomp.gather_global_padded(wsy.upper[wsy._out_index] - wsy.lower[wsy._out_index])
+    for key, a in _local_arrays(solver.fields).items():
+        if key.startswith('quad.'):
+            parts = [decomp.gather_global_padded(a_q) for a_q in a]
+            data[key] = np.stack(parts) if decomp.rank == 0 else None
+        else:
+            data[key] = decomp.gather_global_padded(a, solver.fields._is_q2(key.split('.')[1]))
 
     if decomp.rank == 0:
-        data['xx'] = xx
-        data['yy'] = yy
-        data['rho'] = rho
-        data['tau_xz_net'] = tau_xz_net
-        data['tau_yz_net'] = tau_yz_net
-        data['geo'] = solver.problem.geo
-        data['Nx'] = solver.problem.grid['Nx']
-        data['Ny'] = solver.problem.grid['Ny']
-        data['Lx'] = solver.problem.grid['Lx']
-        data['Ly'] = solver.problem.grid['Ly']
+        for name, callback in solver.callbacks.stateful.items():
+            data |= _flatten(f'callbacks.{name}', callback.get_state())
+        data |= _flatten('problem', problem_state or {})
+        data['manifest'] = json.dumps({'models': _source_hashes(solver.models),
+                                       'callbacks': list(solver.callbacks.stateful)})
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         np.savez(path, **data)
 
 
-# =========================================================================
-# Load
-# =========================================================================
-
-def load_state(solver: "ImplicitSolver", path: str) -> None:
-    """Restore a checkpoint written by `save_state` onto a freshly constructed Problem."""
-
-    p = solver.problem
-    decomp = p.decomp
+def load_state(solver: "ImplicitSolver", path: str) -> dict:
+    """Restore a checkpoint into an initialized solver (collective). Returns `problem_state`."""
+    decomp = solver.problem.decomp
     comm = decomp._mpi_comm
+    fields = solver.fields
+    arrays = _local_arrays(fields)
+    array_groups = ('dofs', 'fields', 'prev', 'models', 'quad')
 
-    if p.step is None:
-        p._pre_run(suspend_fb=True, suspend_def=True)
+    data = {}
+    if decomp.rank == 0:
+        with np.load(path) as npz:
+            data = {key: npz[key] for key in npz.files}
+    array_keys = comm.bcast([key for key in data if key.split('.')[0] in array_groups], root=0)
+    other = comm.bcast({key: value for key, value in data.items() if key not in array_keys}, root=0)
 
-    npz = np.load(path, allow_pickle=True) if decomp.rank == 0 else None
-    keys = comm.bcast(set(npz.keys()) if decomp.rank == 0 else None, root=0)
+    callbacks = solver.callbacks.stateful
+    manifest = json.loads(other['manifest'].item())
+    if decomp.rank == 0:
+        saved = set(array_keys) | {f'callbacks.{name}' for name in manifest['callbacks']}
+        current = set(arrays) | {f'callbacks.{name}' for name in callbacks}
+        _warn_differences(saved, current, manifest['models'], _source_hashes(solver.models))
 
-    def get(key):
-        return npz[key] if decomp.rank == 0 else None
-
-    for key, entry in CHECKPOINT_FIELD_REGISTRY.items():
-        if key not in keys:
-            continue
-        field_type = entry['type']
-        if field_type in ('nodal', 'nodal_P2'):
-            value = decomp.scatter_global_padded(get(key), P2=(field_type == 'nodal_P2'))
-            _resolve(solver, entry['source'])[0] = value
-        elif field_type == 'field_inplace':
-            value = decomp.scatter_global_padded(get(key))
-            _resolve(solver, entry['source'])[...] = value
-        elif field_type == 'field':
-            value = decomp.scatter_global_padded(get(key))
-            obj, attr = _resolve_parent(solver, entry['source'])
-            if obj is None:
+    def restore(keys):
+        for key in keys:
+            if key not in array_keys:
                 continue
-            setattr(obj, attr, value)
-        else:
-            value = comm.bcast(get(key), root=0)
-            if key == 'rhv_history':
-                value = value.tolist()
-            elif key == 'residual_buffer':
-                value = deque(value.tolist(), maxlen=100)
-            elif isinstance(value, np.ndarray) and value.ndim == 0:
-                value = value.item()
-            obj, attr = _resolve_parent(solver, entry['source'])
-            if obj is None:
-                continue
-            setattr(obj, attr, value)
+            if key.startswith('quad.'):
+                for q, a_q in enumerate(arrays[key]):
+                    a_q[:] = decomp.scatter_global_padded(data[key][q] if decomp.rank == 0 else None)
+            else:
+                arrays[key][:] = decomp.scatter_global_padded(data.get(key), fields._is_q2(key.split('.')[1]))
 
-    solver.problem.pressure.pressure[:] = solver.quad_mgr.nf('p')
-    solver.quad_mgr.sync_to_problem_q()
+    restore(key for key in arrays if not key.startswith('quad.'))
+    fields.update_quad_values()
+    restore(key for key in arrays if key.startswith('quad.'))
 
-    solver.quad_mgr.update_quad_fields()
-    solver.quad_mgr.store_prev_values()
+    for name, callback in callbacks.items():
+        if name in manifest['callbacks']:
+            callback.set_state(_unflatten(other, f'callbacks.{name}'))
+    return _unflatten(other, 'problem')
 
-    solver.update_output_fields()
+
+def _warn_differences(saved: set, current: set, saved_models: dict, models: dict) -> None:
+    only_saved = sorted(key for key in saved - current if not key.startswith('quad.'))
+    only_current = sorted(key for key in current - saved if not key.startswith('quad.'))
+    changed = sorted(key for key in saved_models.keys() & models.keys() if saved_models[key] != models[key])
+    if only_saved:
+        warnings.warn(f"checkpoint: {only_saved} are not used by this solver")
+    if only_current:
+        warnings.warn(f"checkpoint: {only_current} are not in the file and keep their initial values")
+    if changed:
+        warnings.warn(f"checkpoint: the functions of the models {changed} have changed")

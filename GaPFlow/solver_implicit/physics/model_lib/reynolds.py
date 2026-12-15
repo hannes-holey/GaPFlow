@@ -28,18 +28,13 @@ that is only given as p(rho, h) (user function or GP).
 """
 from typing import Callable
 
-from jax import lax
-
 from .inversion import invert
+from .viscosity import eta_inside
 from ....models.pressure import eos_rho
-from ....models.viscous import get_shear_viscosity
 
 
 def _epsilon(prop, rho, h, *viscosity_args):
-    eta = get_shear_viscosity(prop, *viscosity_args)
-    if prop['viscosity']['freeze_gradient']:
-        eta = lax.stop_gradient(eta)
-    return rho * h ** 3 / (12.0 * eta)
+    return rho * h ** 3 / (12.0 * eta_inside(prop, *viscosity_args))
 
 
 def make_epsilon(prop: dict) -> Callable:

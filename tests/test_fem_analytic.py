@@ -58,7 +58,7 @@ def _regen_conv_slider_pocket_1d(problem, Nx_geo=None):
 
     x_fem = np.linspace(g['dx'] / 2, Lx - g['dx'] / 2, Nx)
     h1d = np.interp(x_fem, x_geo, h_geo)
-    problem.topo.set_global_height(np.tile(h1d[:, np.newaxis], (1, Ny)))
+    problem.solver.fields.set_field('h_init', np.tile(h1d[:, np.newaxis], (1, Ny)), scatter=True)
 
 
 def _regen_twin_parabolic_slider(problem, Nx_geo=None):
@@ -85,7 +85,7 @@ def _regen_twin_parabolic_slider(problem, Nx_geo=None):
 
     x_fem = np.linspace(g['dx'] / 2, Lx - g['dx'] / 2, Nx)
     h1d = np.interp(x_fem, x_geo, h_geo)
-    problem.topo.set_global_height(np.tile(h1d[:, np.newaxis], (1, Ny)))
+    problem.solver.fields.set_field('h_init', np.tile(h1d[:, np.newaxis], (1, Ny)), scatter=True)
 
 
 def _regen_twin_parabolic_slider_id(problem, Nx_geo=None):
@@ -109,7 +109,7 @@ def _regen_twin_parabolic_slider_id(problem, Nx_geo=None):
 
     x_fem = np.linspace(g['dx'] / 2, Lx - g['dx'] / 2, Nx)
     h1d = np.interp(x_fem, x_geo, h_geo)
-    problem.topo.set_global_height(np.tile(h1d[:, np.newaxis], (1, Ny)))
+    problem.solver.fields.set_field('h_init', np.tile(h1d[:, np.newaxis], (1, Ny)), scatter=True)
 
 
 # =============================================================================
@@ -323,7 +323,7 @@ def _venturi_topography(xx):
 @pytest.fixture(scope="module")
 def bernoulli_problem():
     problem = Problem.from_yaml(str(CONFIG_DIR / "bernoulli_venturi.yaml"))
-    problem.topo.set_mapped_height(_venturi_topography(problem.topo.xx))
+    problem.solver.fields.set_field('h_init', _venturi_topography(problem.topo.xx), padded=True)
     problem.q[1][:] = _RHO0 * _V_INLET
     problem.run()
     return problem

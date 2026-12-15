@@ -91,41 +91,43 @@ convection_y_h = term(
 
 viscous_x = term(
     name='hans.mom_x.viscous_x', res='mom_x', test_deriv='x',
-    pde=VISCOUS, label='In-plane viscous', part='1/2: x', note='p derivative not exact',
+    pde=VISCOUS, label='In-plane viscous', part='1/2: x', note='h derivative of eta neglected',
     fun=lambda eta, rho, d_dx_jx: -eta * d_dx_jx / rho,
     der={
-        'p': lambda eta, rho, drho_dp, jx: eta * jx / rho ** 2 * drho_dp,
+        'p': lambda eta, deta_dp, rho, drho_dp, d_dx_jx:
+            (eta / rho ** 2 * drho_dp - deta_dp / rho) * d_dx_jx,
         'd_dx_jx': lambda eta, rho: -eta / rho,
     })
 
 viscous_y = term(
     name='hans.mom_x.viscous_y', res='mom_x', test_deriv='y',
-    pde=VISCOUS, label='In-plane viscous', part='2/2: y', note='p derivative not exact',
+    pde=VISCOUS, label='In-plane viscous', part='2/2: y', note='h derivative of eta neglected',
     fun=lambda eta, rho, d_dy_jx: -eta * d_dy_jx / rho,
     der={
-        'p': lambda eta, rho, drho_dp, jx: eta * jx / rho ** 2 * drho_dp,
+        'p': lambda eta, deta_dp, rho, drho_dp, d_dy_jx:
+            (eta / rho ** 2 * drho_dp - deta_dp / rho) * d_dy_jx,
         'd_dy_jx': lambda eta, rho: -eta / rho,
     })
 
 wall_stress = term(
     name='hans.mom_x.wall_stress', res='mom_x',
-    pde='tau_xz/h', label='Wall stress',
-    fun=lambda h, tau_xz: 1 / h * tau_xz,
+    pde='delta_tau_xz/h', label='Wall stress',
+    fun=lambda h, delta_tau_xz: 1 / h * delta_tau_xz,
     der={
-        'p': lambda h, dtau_xz_drho, drho_dp: 1 / h * dtau_xz_drho * drho_dp,
-        'jx': lambda h, dtau_xz_djx: 1 / h * dtau_xz_djx,
-        'h': lambda h, tau_xz, dtau_xz_dh: -1 / h ** 2 * tau_xz + 1 / h * dtau_xz_dh,
+        'p': lambda h, ddelta_tau_xz_dp: 1 / h * ddelta_tau_xz_dp,
+        'jx': lambda h, ddelta_tau_xz_djx: 1 / h * ddelta_tau_xz_djx,
+        'h': lambda h, delta_tau_xz, ddelta_tau_xz_dh: -1 / h ** 2 * delta_tau_xz + 1 / h * ddelta_tau_xz_dh,
     })
 
 cav_wall_stress = term(
     name='hans.mom_x.cav_wall_stress', res='mom_x',
-    pde='tau_xz/h', label='Wall stress',
-    fun=lambda h, tau_xz: 1 / h * tau_xz,
+    pde='delta_tau_xz/h', label='Wall stress',
+    fun=lambda h, delta_tau_xz: 1 / h * delta_tau_xz,
     der={
-        'p': lambda h, dtau_xz_drho, drho_dp: 1 / h * dtau_xz_drho * drho_dp,
-        'jx': lambda h, dtau_xz_djx: 1 / h * dtau_xz_djx,
-        'theta': lambda h, dtau_xz_dtheta: 1 / h * dtau_xz_dtheta,
-        'h': lambda h, tau_xz, dtau_xz_dh: -1 / h ** 2 * tau_xz + 1 / h * dtau_xz_dh,
+        'p': lambda h, ddelta_tau_xz_dp: 1 / h * ddelta_tau_xz_dp,
+        'jx': lambda h, ddelta_tau_xz_djx: 1 / h * ddelta_tau_xz_djx,
+        'theta': lambda h, ddelta_tau_xz_dtheta: 1 / h * ddelta_tau_xz_dtheta,
+        'h': lambda h, delta_tau_xz, ddelta_tau_xz_dh: -1 / h ** 2 * delta_tau_xz + 1 / h * ddelta_tau_xz_dh,
     })
 
 body_force = term(

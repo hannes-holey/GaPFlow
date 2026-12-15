@@ -26,9 +26,7 @@
 """Finite-difference verification of `assemble_matrix` against `assemble_rhs`,
 term by term, on one DH + Elrod-Adams cavitation configuration.
 
-Excluded (not tolerance-relaxed, excluded): hans.mom_*.viscous_* -- eta is a plain
-nodal field with no deta/dp wired into these terms, so live piezoviscosity
-breaks it; hans.mass.ad_*, oss_*, fc_* -- stabilization coefficients depending on
+Excluded (not tolerance-relaxed, excluded): hans.mass.ad_*, oss_*, fc_* -- stabilization coefficients depending on
 jx/jy/theta but frozen by design. The UPG coefficients only depend on the sign of
 jx/jy, so the UPG terms are included.
 
@@ -49,7 +47,7 @@ from GaPFlow.solver_implicit.physics.term_lib import hans, shared
 #
 # Dowson-Higginson EOS + cavitation, Barus piezoviscosity, and
 # every physics flag that keeps an exact Jacobian: inertia, gap-shear wall
-# stress, body force, squeeze. UPG is the only active stabilization.
+# stress, plane shear, body force, squeeze. UPG is the only active stabilization.
 # =============================================================================
 
 CONFIG = """
@@ -92,7 +90,7 @@ implicit_solver:
         cavitation: True
     physics:
         gap_shear: True
-        plane_shear: False
+        plane_shear: True
         inertia: True
         body_force: True
         squeeze: True
@@ -140,6 +138,7 @@ TERMS = [
     hans.mom_x.convection_x, hans.mom_x.convection_x_h, hans.mom_x.convection_y, hans.mom_x.convection_y_h,
     hans.mom_y.convection_x, hans.mom_y.convection_x_h, hans.mom_y.convection_y, hans.mom_y.convection_y_h,
     hans.mom_x.cav_wall_stress, hans.mom_y.cav_wall_stress,
+    hans.mom_x.viscous_x, hans.mom_x.viscous_y, hans.mom_y.viscous_x, hans.mom_y.viscous_y,
     hans.mom_x.body_force, hans.mom_y.body_force,
 ]
 

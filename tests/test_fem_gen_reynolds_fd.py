@@ -13,7 +13,7 @@ import pytest
 
 from GaPFlow.problem import Problem
 from GaPFlow.solver_implicit.solver_implicit import ImplicitSolver
-from GaPFlow.solver_implicit.physics.term_lib import gen_reynolds, shared
+from GaPFlow.solver_implicit.physics.term_lib import gen_reynolds, reynolds, shared
 
 from test_fem_assembly_fd import compute_fd_jacobian, rel_err, solver_terms, _set_and_sync
 
@@ -147,6 +147,10 @@ def solver(request):
 
 @pytest.mark.parametrize('term', TERMS, ids=[t.name for t in TERMS])
 def test_jacobian(solver, term):
+    _check_term(solver, term)
+
+
+def _check_term(solver, term):
     all_terms = solver.assembly.assembly_terms
     try:
         solver.assembly.assembly_terms = solver_terms(solver, term)
@@ -157,3 +161,20 @@ def test_jacobian(solver, term):
         assert err < TOL, f"{term.name}: rel_err={err:.2e} >= {TOL:.0e}"
     finally:
         solver.assembly.assembly_terms = all_terms
+
+
+STANDARD_TERMS = [reynolds.mass.cav_storage, reynolds.mass.poiseuille_x, reynolds.mass.poiseuille_y]
+
+
+@pytest.fixture(scope='module')
+def standard_solver():
+    """Standard Reynolds equation with piezoviscosity."""
+    problem = Problem.from_string(CONFIG.replace('generalized_reynolds: True', 'generalized_reynolds: False') + PIEZO)
+    problem._pre_run()
+    _init_state(problem.solver)
+    return problem.solver
+
+
+@pytest.mark.parametrize('term', STANDARD_TERMS, ids=[t.name for t in STANDARD_TERMS])
+def test_jacobian_standard_reynolds(standard_solver, term):
+    _check_term(standard_solver, term)

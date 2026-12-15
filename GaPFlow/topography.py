@@ -35,9 +35,7 @@ from ContactMechanics.FFTElasticHalfSpace import (
     SemiPeriodicFFTElasticHalfSpace,
 )
 
-from .parallel import DomainDecomposition, FFTDomainTranslation, MPI
-
-_MPI_MIN = MPI.MIN
+from .parallel import DomainDecomposition, FFTDomainTranslation
 
 
 NDArray = npt.NDArray[np.floating]
@@ -270,7 +268,7 @@ class Topography:
                  prop: dict,
                  decomp: DomainDecomposition = None,
                  force_balance: dict = None,
-                 problem: Any = None) -> None:
+                 solver: str = 'explicit') -> None:
         """Constructor
 
         Parameters
@@ -286,12 +284,12 @@ class Topography:
         decomp : DomainDecomposition
             Domain decomposition for MPI-parallel coordinate creation.
         force_balance : dict or None
-            Force balance / load control settings.
-        problem : Problem or None
-            Owning Problem instance, used to read FEM Newton solver guard state.
+            Force balance / load control settings (here only for the initial height of a dry contact).
+        solver : str
+            'explicit', or 'fem': the implicit solver computes gap height and deformation and copies them here.
         """
         self._decomp = decomp
-        self._problem = problem
+        self._implicit = False  # set at the end
         self._topo_field = fc.get_real_field('topography')
         self.__field = Field(self._topo_field)
 
@@ -300,8 +298,6 @@ class Topography:
         self.h0 = 0.
 
         self.elastic = prop['elastic']['enabled']
-        self.force_balance = force_balance is not None and force_balance['rigid_height_variation']['enabled']
-        self._suspended = False
 
         xx, yy = decomp.xx, decomp.yy
 
@@ -320,18 +316,11 @@ class Topography:
             h, dh_dx, dh_dy = self.compute_topography(xx, grid, geo, yy)
             self.set_local_topography(h, dh_dx, dh_dy)
 
-        if self.elastic:
+        if self.elastic and solver == 'explicit':
             self.init_elastic(prop, grid, decomp, fc)
 
-        if self.force_balance:
-            self.init_force_balance(force_balance, grid, decomp)
-
         self.check_flip(geo)
-
-    def init_force_balance(self, force_balance, grid, decomp):
-        """Initialise rigid-height-variation force balance controller."""
-        self._fb_controller = ForceBalance(force_balance, grid, decomp, problem=self._problem)
-        self.rhv_history = []
+        self._implicit = solver == 'fem'
 
     def set_local_topography(self, h, dh_dx, dh_dy):
         """Sets local topography field.
@@ -443,47 +432,25 @@ class Topography:
         u = np.load(os.path.join(base_path, geo['deformation_filepath']))
         return h, u
 
-    def update(self, it: int = 0, suspend_fb: bool = False, suspend_def: bool = False) -> None:
-        """Updates the topography field in case of enabled elastic deformation
-        and/or rigid-height-variation force balance.
+    def update(self) -> None:
+        """Updates the topography field in case of enabled elastic deformation (explicit solver).
         For full periodicity, no reference needed (displacement sum is zero).
         For half/no periodicity, displacement at reference point is kept to zero.
-
-        `it` is the current Newton inner-iteration index. Elastic deformation is
-        recomputed every iteration, but the force-balance bisection step on `h0` only
-        fires on the first iteration (`it == 0`) of each outer timestep, so the
-        remaining inner iterations stabilize against a fixed `h0`.
         """
-        defo_disc = 0.0
-        if self.elastic and not self._suspended and not suspend_def:
-            if self.ElasticDeformation.periodicity in ['half', 'none'] and not self.turn_off_reference:
-                p_ref = self.get_reference_pressure()
-                p = self.__pressure.pg - p_ref
-                deformation, defo_disc = self._calc_deformation(p)
-                d_ref = self.get_reference_displacement(deformation)
-                deformation = deformation - d_ref
-            else:
-                p = self.__pressure.pg
-                deformation, defo_disc = self._calc_deformation(p)
-            defo_disc = self._decomp._mpi_comm.allreduce(defo_disc, op=MPI.MAX)
-            self.deformation = deformation
-
-        if self.force_balance and it == 0 and not self._suspended and not suspend_fb:
-            pid_hold_tol = self._fb_controller._pid_hold_tol
-            defo_hold = pid_hold_tol > 0. and defo_disc > pid_hold_tol
-            if defo_hold:
-                print(f"  [ForceBalance] PID on hold: defo_disc={defo_disc:.3e} > tol={pid_hold_tol:.3e}")
-                self.rhv_history.append(self.h0)
-            else:
-                self.h0 = self._fb_controller.update(self)
-                self.rhv_history.append(self.h0)
-
-        if self.elastic or self.force_balance:
-            self.h = self.h_undeformed + self.deformation + self.h0
+        if not self.elastic:
+            return
+        if self.ElasticDeformation.periodicity in ['half', 'none'] and not self.turn_off_reference:
+            p_ref = self.get_reference_pressure()
+            deformation = self._calc_deformation(self.__pressure.pg - p_ref)
+            deformation = deformation - self.get_reference_displacement(deformation)
+        else:
+            deformation = self._calc_deformation(self.__pressure.pg)
+        self.deformation = deformation
+        self.h = self.h_undeformed + self.deformation + self.h0
 
     def _calc_deformation(self, p):
         """Calculate elastic deformation from pressure field."""
-        return self.ElasticDeformation.get_deformation_underrelax(p, h=self.h)
+        return self.ElasticDeformation.get_deformation_underrelax(p)
 
     def set_mapped_height(self, h_arr: NDArray) -> None:
         """Set height from local array computed via coordinate mapping.
@@ -497,11 +464,11 @@ class Topography:
         h_arr : NDArray
             Height array with shape `local_shape` (includes ghost cells).
         """
-        if self.elastic or self.force_balance:
-            self.h_undeformed = h_arr.copy()
-            self.h = self.h_undeformed + self.deformation + self.h0
-        else:
-            self.h = h_arr
+        if self._implicit:
+            raise NotImplementedError("implicit solver: set the gap with problem.solver.fields.set_field('h_init', h, "
+                                      "padded=True), or scatter=True for a global array without ghost cells")
+        self.h_undeformed = h_arr.copy()
+        self.h = self.h_undeformed + self.deformation + self.h0
 
     def set_global_height(self, h_global: NDArray) -> None:
         """Set height from global array (distributed to processes in parallel).
@@ -759,194 +726,6 @@ class Topography:
         return self._decomp.nb_domain_grid_pts
 
 
-class ForceBalance:
-    """Bisection-controlled rigid-height-variation for load/force balance.
-
-    Each timestep (after pressure is updated) computes the total film force,
-    compares it to the imposed load, and adjusts the rigid body height offset
-    h0 via a two-phase bisection controller.
-
-    The update is always performed on rank 0 (which holds the global pressure)
-    and the resulting h0 is broadcast to all ranks.
-    """
-
-    def __init__(self, fb_dict: dict, grid: dict, decomp, problem: Any = None) -> None:
-        self._fb_dict = fb_dict
-        self._decomp = decomp
-        self._comm = decomp._mpi_comm
-        self._problem = problem
-
-        self._dA = grid['dx'] * grid['dy']
-        self._p_ambient = fb_dict['rigid_height_variation']['ambient_pressure']
-        self._force_imposed = self._get_force_imposed(grid)
-        self._h0_prev = 0.
-        self._n_updates = 0
-        self._pid_hold_tol = float(fb_dict.get('pid_hold_tol', 0.0))
-
-        self._method = fb_dict['rigid_height_variation']['method']
-        if self._method != 'bisection':
-            raise IOError(f"Unknown rigid_height_variation method: '{self._method}'")
-
-        if decomp.rank == 0:
-            rhv = fb_dict['rigid_height_variation']
-            self.controller = BisectionForceController(
-                rhv['force_tol'], rhv['h_min_step_divisor'], problem.solver)
-        else:
-            self.controller = None
-
-    def _get_force_imposed(self, grid):
-        fb = self._fb_dict
-        if 'force' in fb:
-            force = float(fb['force'])
-        elif 'pressure' in fb:
-            force = float(fb['pressure']) * grid['Lx'] * grid['Ly']
-        else:
-            raise IOError("Need 'force' or 'pressure' in force_balance.")
-        assert force > 0., "force_balance: imposed force must be positive."
-        return force
-
-    def update(self, topo) -> float:
-        """Compute new rigid height offset h0.
-
-        Gathers the global pressure field to rank 0, evaluates the total film
-        force, computes the normalised residual, runs the bisection step, and
-        broadcasts h0 to all ranks.
-
-        Parameters
-        ----------
-        topo : Topography
-            Current Topography instance (provides h).
-
-        Returns
-        -------
-        float
-            Updated h0 [m].
-        """
-        # Pressure lives on the padded P1 grid; gather inner part to rank 0
-        p_local = np.maximum(self._problem.pressure.pressure, 0.)
-        p_global = self._decomp.gather_global(p_local)
-
-        qf_h = self._problem.solver.quad_mgr.qf('h')[..., :-1, :-1]
-        qf_h_min = float(np.min(qf_h)) if np.any(qf_h) else float(np.min(topo.h[1:-1, 1:-1]))
-        h_min = self._comm.allreduce(qf_h_min, op=_MPI_MIN)
-
-        if self._decomp.rank == 0:
-            p_reduced = p_global - self._p_ambient
-            force_measured = float(np.sum(p_reduced * self._dA))
-            residual = force_measured / self._force_imposed - 1.
-            was_converged = self.controller.converged
-            h0 = self.controller.update(residual, self._h0_prev, h_min)
-            if self._n_updates % 100 == 0:
-                print(f"[ForceBalance] Step {self._problem.step:6d}: Target: {self._force_imposed:8.2e} N/m, "
-                      f"Current: {force_measured:8.2e} N/m, min. gap height: {h_min:8.2e} m")
-            if self.controller.converged and not was_converged:
-                print(f"[ForceBalance] Step {self._problem.step:6d}: load reached, "
-                      f"Current: {force_measured:8.2e} N/m, min. gap height: {h_min:8.2e} m")
-            self._n_updates += 1
-        else:
-            h0 = None
-
-        self._h0_prev = self._comm.bcast(h0, root=0)
-        return self._h0_prev
-
-
-class BisectionForceController:
-    """Two-phase bisection controller for rigid-height-variation force balance.
-
-    Phase 1 ("descent"): starting from the initial h0 (film force too low),
-    decrease h0 in h_min/h_min_step_divisor-sized steps (same limiter as
-    `ForceBalance._solution_guard`) until the film force first exceeds the
-    imposed force. That overshoot ends phase 1.
-
-    Phase 2 ("bisect"): step h0 by a fixed magnitude `step` (initialised to
-    half the last phase-1 step) in whichever direction reduces the residual.
-    `step` is only halved when the residual's sign flips relative to the
-    previous applied step (i.e. on overshoot), not on every iteration.
-
-    Each proposed h0 change is only trusted/applied once at least 5
-    effective-relaxation-equivalent Newton iterations (`sum(alpha)`) have
-    accumulated since the last change, via `accumulate()` registered as a
-    callback on `ImplicitSolver.cb_list`. This approximates "the Newton solve
-    has settled enough to trust the force reading" for this
-    pseudo-timestepping / quasi-steady-state setup.
-    """
-
-    SETTLE_THRESHOLD = 5.0
-
-    def __init__(self, force_tol: float, h_min_step_divisor: float, solver) -> None:
-        self.force_tol = force_tol
-        self.h_min_step_divisor = h_min_step_divisor
-        self.phase = 'descent'
-        self.step = None
-        self.last_dh0 = None
-        self.last_residual_sign = None
-        self.sum_alpha = 0.0
-        self.converged = False
-
-        solver.cb_list.append(self.accumulate)
-
-    def accumulate(self, solver) -> None:
-        self.sum_alpha += solver.alpha
-
-    def reset(self) -> None:
-        self.sum_alpha = 0.0
-
-    def is_trustworthy(self) -> bool:
-        return self.sum_alpha > self.SETTLE_THRESHOLD
-
-    def restart_for_new_target(self) -> None:
-        """Reset all controller state to start bisecting toward a new imposed force.
-
-        Use after changing `ForceBalance._force_imposed` mid-run (e.g. a force
-        sweep): the previous target's converged phase/step/sign history is not
-        valid for a different target force.
-        """
-        self.phase = 'descent'
-        self.step = None
-        self.last_dh0 = None
-        self.last_residual_sign = None
-        self.sum_alpha = 0.0
-        self.converged = False
-
-    def update(self, residual: float, h0_prev: float, h_min: float) -> float:
-        if self.phase == 'descent':
-            return self._update_descent(residual, h0_prev, h_min)
-        return self._update_bisect(residual, h0_prev)
-
-    def _update_descent(self, residual: float, h0_prev: float, h_min: float) -> float:
-        if residual > 0.:
-            # First overshoot: end phase 1, seed phase 2's step from the last
-            # phase-1 step. Do not move h0 further this call.
-            self.phase = 'bisect'
-            self.step = (abs(self.last_dh0) / 2. if self.last_dh0 is not None
-                         else h_min / self.h_min_step_divisor / 2.)
-            self.last_residual_sign = np.sign(residual)
-            return h0_prev
-
-        dh0 = -h_min / self.h_min_step_divisor
-        self.last_dh0 = dh0
-        self.reset()
-        return h0_prev + dh0
-
-    def _update_bisect(self, residual: float, h0_prev: float) -> float:
-        if not self.is_trustworthy():
-            return h0_prev
-
-        if abs(residual) <= self.force_tol:
-            self.converged = True
-            return h0_prev
-
-        residual_sign = np.sign(residual)
-        if self.last_residual_sign is not None and residual_sign != self.last_residual_sign:
-            self.step /= 2.
-        self.last_residual_sign = residual_sign
-
-        # residual > 0 -> force too high -> increase h0 (larger gap)
-        dh0 = self.step if residual > 0. else -self.step
-        self.reset()
-        return h0_prev + dh0
-
-
 class ElasticDeformation:
     """Thin wrapper around the FFTElasticHalfSpace classes from ContactMechanics.
 
@@ -1092,40 +871,23 @@ class ElasticDeformation:
 
         return disp
 
-    def get_deformation_underrelax(self, p: NDArray, h: NDArray | None = None) -> tuple:
+    def get_deformation_underrelax(self, p: NDArray) -> NDArray:
         """Updates elastic deformation using underrelaxation
 
         Parameters
         ----------
         p : ndarray of shape (M, N)
             Pressure field.
-        h : ndarray of shape (M, N) or None
-            Gap height field (with ghost cells). If provided, the deformation
-            discrepancy metric ``max(|u_relaxed - u_computed| / h)`` is computed
-            over inner cells and returned as the second element of the tuple.
 
         Returns
         -------
         u_relaxed : ndarray of shape (M, N)
             Updated, underrelaxed deformation field.
-        disc : float
-            Maximum deformation discrepancy relative to gap height
-            (max over inner cells of ``|u_relaxed - u_computed| / h``).
-            Zero if h is None.
         """
-        u_computed = self.get_deformation(p)
         alpha = self.alpha_underrelax
-        u_relaxed = (1 - alpha) * self.u_prev + alpha * u_computed
+        u_relaxed = (1 - alpha) * self.u_prev + alpha * self.get_deformation(p)
         self.u_prev = u_relaxed.copy()
-
-        if h is not None:
-            disc = float(np.max(
-                np.abs(u_relaxed[1:-1, 1:-1] - u_computed[1:-1, 1:-1]) / h[1:-1, 1:-1]
-            ))
-        else:
-            disc = 0.0
-
-        return u_relaxed, disc
+        return u_relaxed
 
     def get_G_real(self) -> NDArray:
         """For analysis and illustration purposes.

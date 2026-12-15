@@ -31,7 +31,7 @@ Newton iteration loop.
 
 import time
 from functools import cached_property
-from typing import Callable, List, Tuple, TYPE_CHECKING
+from typing import Callable, List, Optional, Tuple, Union, TYPE_CHECKING
 
 import numpy as np
 import numpy.typing as npt
@@ -40,17 +40,18 @@ from ..parallel import MPI
 from .elements import TaylorHoodQ2Q1
 from .grid_index import GridIndexManager
 from .model_registry import ModelRegistry
-from .physics.model_lib import make_epsilon, make_epsilon_invert, make_rho, make_rho_invert
 from .quad_fields import QuadFieldManager
 from .assembly import Assembly
-from .fieldspec import FieldSpec, VAR_GRID, RES_GRID, patch_registry_for_gp
+from .callbacks import CallbackContext, CallbackList
+from .fieldspec import FieldSpec, VAR_GRID, RES_GRID
 from .scipy_system import ScipySystem
 
 from ..bc import (GhostUpdater, BoundarySpec, BND_IDX, sample_bc_spec,
                   translate_bc_rho_to_p, resolve_pressure_bcs)
+from ..implicit_setup import add_standard_fields, set_standard_models
 from ..models.pressure import eos_rho
 from .solution_guards import clamp_solution
-from .terms import collect_required_fields, get_active_terms
+from .terms import get_active_terms
 from .scaling import build_scaling, build_scaling_from_blocks
 from . import checkpoint
 from ..logging import get_logger
@@ -80,8 +81,10 @@ class ImplicitSolver:
         self.problem = problem
         self.R_norm_history: List[List[float]] = []
         self.rank = problem.decomp.rank
-        self.cb_list: List[Callable[["ImplicitSolver"], None]] = []
         self.models = ModelRegistry()
+        self.callbacks = CallbackList()
+        self.models.callbacks = self.callbacks
+        self.elastic_Green = None
 
         self._build_variable_and_residual_lists()
 
@@ -92,12 +95,14 @@ class ImplicitSolver:
         self.grid_idx = GridIndexManager(problem.decomp, self)
 
         self._get_active_terms()
+        self._init_quad_mgr()
 
     def _build_variable_and_residual_lists(self) -> None:
         """Check active equations and build lists."""
 
         p = self.problem
-        self.energy = p.fem_solver['equations']['energy']
+        if p.fem_solver['equations']['energy']:
+            raise NotImplementedError("the energy equation is currently not supported by the implicit solver")
         self.cavitation = p.fem_solver['equations']['cavitation']
         self.oss = p.fem_solver['stabilization']['oss']
         self.reynolds = p.fem_solver['equations']['reynolds']
@@ -111,10 +116,6 @@ class ImplicitSolver:
 
         self.add_fields = []
 
-        if self.energy:
-            self.variables.append('E')
-            self.residuals.append('energy')
-            self.add_fields.append('e')
         if self.cavitation:
             self.variables.append('theta')
             self.residuals.append('compl')
@@ -190,9 +191,6 @@ class ImplicitSolver:
             specs.append(BoundarySpec(field, 'P1', ['D', 'D', 'D', 'D'],
                                       [0, 0, 0, 0], no_fun, self.problem.decomp))
 
-        if self.energy:
-            pass
-
         self.ghost_updater = GhostUpdater(
             decomp=self.problem.decomp,
             problem=self.problem,
@@ -220,10 +218,9 @@ class ImplicitSolver:
     def _get_active_terms(self) -> None:
         self.terms = get_active_terms(self.fem_spec)
 
-    def _init_quad_fields(self) -> None:
+    def _init_quad_mgr(self) -> None:
         self.quad_mgr = QuadFieldManager(
             problem=self.problem,
-            energy=self.energy,
             cavitation=self.cavitation,
             variables=self.variables,
             add_fields=self.add_fields,
@@ -232,31 +229,10 @@ class ImplicitSolver:
             terms=self.terms,
             models=self.models,
         )
-
-    def _set_standard_models(self) -> None:
-        """Models from the YAML input, for all keys without a user function."""
-        p = self.problem
-        if p.pressure.takes_h:
-            p_of_rho = lambda rho, h: p.pressure.f_point(rho, h)
-            rho = make_rho_invert(p_of_rho)
-        else:
-            rho = make_rho(p.prop)
-        standard = {'rho': (rho, {})}
-
-        if p.fem_solver['equations']['generalized_reynolds']:
-            visc = p.prop['viscosity']
-            epsilon = make_epsilon_invert(p.prop, p_of_rho) if p.pressure.takes_h else make_epsilon(p.prop)
-            standard['epsilon'] = (epsilon, {'relaxation_factor': visc['alpha_underrelax'],
-                                             'apply_relaxation_to_gradient': visc['underrelax_gradient_value']})
-            standard['rho_eff'] = (rho, {})
-
-        for key, (fn, options) in standard.items():
-            if key not in self.models.models:
-                self.models.set_custom_function(key, fn, **options)
+        self.fields = self.quad_mgr
 
     def _link_models(self) -> None:
-        plain, der = collect_required_fields(self.terms)
-        self.models.link(self.quad_mgr, plain | der)
+        self.models.link(self.quad_mgr.quad_field_keys)
 
     def _build_assembly(self) -> None:
         self.assembly = Assembly(
@@ -272,32 +248,13 @@ class ImplicitSolver:
         p.pressure.build_grad()
         p.wall_stress_xz.build_grad()
         p.wall_stress_yz.build_grad()
-        if self.energy:
-            p.energy.build_grad()
 
     def _build_terms(self) -> None:
-        p = self.problem
-
         def make_getter(name):
             return lambda: self.quad_mgr.get_quad_sq(name)
 
-        _, quad_fields, _ = self.quad_mgr._needed_fields()
+        ctx = {name: make_getter(name) for name in self.quad_mgr.quad_field_keys}
         for term in self.terms:
-
-            # fields
-            ctx = {name: make_getter(name) for name in quad_fields}
-
-            # scalars
-            ctx['dt'] = lambda: p.numerics['dt']
-            ctx['ad_alpha'] = lambda: p.fem_solver['stabilization']['ad_alpha']
-            ctx['fc_beta'] = lambda: p.fem_solver['stabilization']['fc_beta']
-            ctx['p_cav'] = lambda: p.prop['p_cav']
-            ctx['fb_p_ref'] = lambda: 1e05
-            ctx['dx'] = lambda: p.grid['dx']
-            ctx['dy'] = lambda: p.grid['dy']
-
-            if self.energy:
-                ctx['k'] = lambda: p.energy.k
             term.build(ctx)
 
     def _init_linear_solver(self) -> None:
@@ -329,16 +286,16 @@ class ImplicitSolver:
                                              assembly=self.assembly)
 
         self.scaling = build_scaling(
-            self.problem, self.energy, self.variables, self.assembly,
+            self.problem, False, self.variables, self.assembly,
             cavitation=self.cavitation)
 
     # =========================================================================
     # Quadrature field update
     # =========================================================================
 
-    def update_quad(self, it: int = 0, **kwargs) -> dict:
+    def update_quad(self) -> dict:
         """Update models and quadrature fields for the current solution guess."""
-        self.quad_mgr.update_physics(it, **kwargs)
+        self.quad_mgr.sync_to_problem()
         self.quad_mgr.update_quad_fields()
         return self.quad_mgr.collect_quad_fields()
 
@@ -402,17 +359,17 @@ class ImplicitSolver:
     # Solver step
     # =========================================================================
 
-    def update_quad_and_assemble(self, it: int = 0) -> Tuple[NDArray, NDArray]:
+    def update_quad_and_assemble(self) -> Tuple[NDArray, NDArray]:
         """Update models, quadrature fields, and assemble M and R."""
-        qf = self.update_quad(it)
+        qf = self.update_quad()
         M = self.get_M(qf)
         R = self.get_R_(qf).copy()
         return M, R
 
-    def get_R(self, q_guess: NDArray, it: int = 1) -> float:
+    def get_R(self, q_guess: NDArray) -> float:
         """Compute the local residual vector for a given solution guess."""
         self.update_q_nodal(q_guess)
-        qf = self.update_quad(it)
+        qf = self.update_quad()
         R = self.get_R_(qf).copy()
         return R
 
@@ -434,20 +391,23 @@ class ImplicitSolver:
         solution. Rebuilds the JIT functions of retrained models, since they capture the
         GP state at build time."""
         p = self.problem
+        retrained = False
         for model in (p.pressure, p.wall_stress_xz, p.wall_stress_yz):
             if model.is_gp_model:
                 gp_before = model.gp
                 model.update(residuals=p.residual_buffer, predictor=True)
                 if model.gp is not gp_before:
                     model.build_grad()
-                    if model is p.pressure:
-                        for key in self.models.models:
-                            self.models.recompile_custom_function(key)
+                    retrained = True
+        if retrained:
+            for key in self.models.models:
+                self.models.recompile_custom_function(key)
 
     def update_output_fields(self) -> None:
-        """Update stress models to ensure output fields are up to date before writing."""
+        """Update gap height and stress models to ensure output fields are up to date before writing."""
         p = self.problem
-        self.quad_mgr.sync_to_problem_q()
+        self._update_topography()
+        self.quad_mgr.sync_to_problem()
         p.pressure.update(residuals=p.residual_buffer)
         if 'jx' in self.variables:
             p.wall_stress_xz.update(residuals=p.residual_buffer)
@@ -456,48 +416,110 @@ class ImplicitSolver:
         if hasattr(p, 'bulk_stress') and 'jx' in self.variables and 'jy' in self.variables:
             p.bulk_stress.update()
 
+    def init_topography(self) -> None:
+        """Set the undeformed gap height in `problem.topo`, before the models are initialized."""
+        self._set_topography(self._undeformed_height())
+
+    def _undeformed_height(self) -> NDArray:
+        return self.fields.get_field('h_init', padded=True) + self.fields.get_field('h_rigid', padded=True)
+
+    def _update_topography(self) -> None:
+        """Copy gap height and deformation to `problem.topo`."""
+        h = self.fields.get_field('h', padded=True)
+        if self.problem.topo.elastic:
+            self.problem.topo.deformation = h - self._undeformed_height()
+        self._set_topography(h)
+
+    def _set_topography(self, h: NDArray) -> None:
+        """Set the gap height if it has changed, otherwise the given slopes are kept."""
+        topo = self.problem.topo
+        changed = not np.array_equal(h[1:-1, 1:-1], topo.h[1:-1, 1:-1])
+        if self.problem.decomp._mpi_comm.allreduce(changed, op=MPI.LOR):
+            topo.h = h
+
+    # =========================================================================
+    # Callbacks and elastic Jacobian
+    # =========================================================================
+
+    def add_callback(self, fn: Callable, stage: Union[str, List[str]], name: Optional[str] = None) -> None:
+        """Call `fn(ctx)` at fixed stages of every time step, on all ranks.
+
+        Parameters
+        ----------
+        fn : Callable
+            Function of a `CallbackContext` (`stage`, `it`, `step`, `t`, `dt`, `alpha`, `fields`). An object with
+            methods `get_state() -> dict` and `set_state(dict)` is saved in checkpoints; the state of rank 0 is used,
+            possible values: numbers, strings, arrays, lists of numbers and dicts of these.
+        stage : str or list of str
+            'pre_run': once, after the initial condition is set and before the first evaluation of the models
+            'step_start': before the models with `update='step'`
+            'iteration_start': before the models are evaluated
+            'iteration_end': after the Newton update
+            'step_end': after the last iteration
+        name : str, optional
+            Name in checkpoints and in `models.describe()`, by default the name of the function or class.
+        """
+        self.callbacks.add(fn, stage, name)
+
+    def run_callbacks(self, stage: str, it: int = 0) -> None:
+        p = self.problem
+        dt = p.numerics['dt']
+        running = stage != 'pre_run'
+        self.callbacks.run(CallbackContext(
+            stage=stage, it=it, step=p.step + running, t=p.simtime + running * dt, dt=dt,
+            alpha=self.alpha, fields=self.fields))
+
+    def set_elastic_Green(self, G3: NDArray, wrt: str = 'p') -> None:
+        """Add the derivative of the gap height with respect to the pressure to the Jacobian (EINM).
+
+        Parameters
+        ----------
+        G3 : NDArray
+            Change of `h` around a node with unit pressure, shape (3, 3), see `make_elastic_deformation`.
+        wrt : str, optional
+            Pressure that deforms the gap: the DOF `p` or a model, whose derivative `d{wrt}_dp` is then included.
+        """
+        self.elastic_Green = (G3, None if wrt == 'p' else f'd{wrt}_dp')
+        self.models.elastic_wrt = wrt
+
     # =========================================================================
     # Pre-run setup
     # =========================================================================
 
-    def pre_run(self, **kwargs) -> None:
+    def pre_run(self) -> None:
         """Initialize assembly, jit functions, and solver. Load initial state and
         update quadrature fields. Fetch solver parameters."""
 
         p = self.problem
 
-        patch_registry_for_gp()
-        self._set_standard_models()
-        self._init_quad_fields()
+        self.tol = p.fem_solver['R_norm_tol']
+        self.alpha = p.fem_solver['newton_relax']
+        self.max_iter = p.fem_solver['max_iter']
+
+        add_standard_fields(p, self.quad_mgr)
+        set_standard_models(p, self)
+        green, dwrt_dp = self.elastic_Green or (None, None)
+        self.quad_mgr.init_quad_fields(extra_keys=[dwrt_dp] if dwrt_dp else [])
         self._link_models()
         self._build_assembly()
         self._build_jit_functions()
-        patch_registry_for_gp(
-            wall_stress_xz=p.wall_stress_xz.is_gp_model,
-            wall_stress_yz=p.wall_stress_yz.is_gp_model,
-            custom_xz=p.wall_stress_xz.is_custom,
-            custom_yz=p.wall_stress_yz.is_custom,
-        )
 
         self.build_boundary_conditions()
         self._build_terms()
         self.assembly.build_assembly_templates()
-        if p.topo.elastic and p.fem_solver['physics']['einm']:
-            self.assembly.build_elastic_templates(p.topo.ElasticDeformation)
+        if green is not None:
+            self.assembly.build_elastic_templates(green, dwrt_dp)
         self._init_linear_solver()
 
         self.quad_mgr.sync_from_problem_q()
 
-        self.update_quad(**kwargs)
+        self.run_callbacks('pre_run')
+        self.quad_mgr.init_models()
         self.update_prev_quad()
         self.update_output_fields()
 
         self.time_inner = 0.0
         self.inner_iterations = 0
-
-        self.tol = p.fem_solver['R_norm_tol']
-        self.alpha = p.fem_solver['newton_relax']
-        self.max_iter = p.fem_solver['max_iter']
 
     # =========================================================================
     # Time step
@@ -518,11 +540,6 @@ class ImplicitSolver:
         q = clamp_solution(q, self)
         return q
 
-    def run_callbacks(self) -> None:
-        """Run per-Newton-iteration callbacks."""
-        for cb in self.cb_list:
-            cb(self)
-
     def wrap_up_timestep(self, it: int, tic: float) -> None:
         """Wrap up the finished timstep."""
 
@@ -536,8 +553,11 @@ class ImplicitSolver:
         p = self.problem
         tic = time.time()
 
+        self.quad_mgr.set_field('dt', p.numerics['dt'])
         self.update_prev_quad()
         self.update_gp_models()
+        self.run_callbacks('step_start')
+        self.quad_mgr.update_step_models()
         q = self.get_q_nodal().copy()
 
         if self.rank == 0:
@@ -546,16 +566,18 @@ class ImplicitSolver:
         # Inner Newton loop
         for it in range(self.max_iter):
 
-            M, R = self.update_quad_and_assemble(it)
+            self.run_callbacks('iteration_start', it)
+            M, R = self.update_quad_and_assemble()
             if self.check_residual(R, it):
                 break
             dq, M_scaled = self.solve_linear_system(M, R, it)
             q = self.post_solve(q, dq)
-            self.run_callbacks()
             self.update_q_nodal(q)
+            self.run_callbacks('iteration_end', it)
 
         self.wrap_up_timestep(it, tic)
         self.update_output_fields()
+        self.run_callbacks('step_end', it)
         p._post_update()
 
     def solve_linear_system(self, M: NDArray, R: NDArray, it: int = 0) -> tuple:
@@ -591,13 +613,13 @@ class ImplicitSolver:
     # Checkpointing (warm restart)
     # =========================================================================
 
-    def save_state(self, path: str) -> None:
-        """Save a full checkpoint of the current simulation state. See `Problem.save_state`."""
-        checkpoint.save_state(self, path)
+    def save_state(self, path: str, problem_state: Optional[dict] = None) -> None:
+        """Save a checkpoint of the solver, see `checkpoint.py`. Used by `Problem.save_state`."""
+        checkpoint.save_state(self, path, problem_state)
 
-    def load_state(self, path: str) -> None:
-        """Restore a checkpoint written by `save_state`. See `Problem.load_state`."""
-        checkpoint.load_state(self, path)
+    def load_state(self, path: str) -> dict:
+        """Restore a checkpoint into the initialized solver and return `problem_state`. Used by `Problem.load_state`."""
+        return checkpoint.load_state(self, path)
 
     # =========================================================================
     # Status / diagnostics
@@ -668,12 +690,11 @@ class ImplicitSolver:
             jx, jy = q('jx'), q('jy')
             integrands["ekin"] = h * one_minus_theta * (jx**2 + jy**2) / rho / 2.
 
-        # tau_* = (1 - theta) * (tau_top - tau_bot), tau_*_bot = (1 - theta) * tau_bot
         for d in ('x', 'y') if p.grid['Ny'] > 1 else ('x',):
-            if f'tau_{d}z' in qm.quad_fields:
-                tau_bot = qm._call_computed(f'tau_{d}z_bot', q)
+            if f'delta_tau_{d}z' in qm.quad_fields:
+                tau_bot = self.models.evaluate(f'tau_{d}z_bot', 'quad')[f'tau_{d}z_bot']
                 integrands[f'friction_{d}_bot'] = tau_bot
-                integrands[f'friction_{d}_top'] = q(f'tau_{d}z') + tau_bot
+                integrands[f'friction_{d}_top'] = q(f'delta_tau_{d}z') + tau_bot
 
         w = self._integration_weights
         comm = p.decomp._mpi_comm

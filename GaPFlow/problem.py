@@ -42,7 +42,7 @@ from .topography import Topography
 from .io import read_yaml_input, write_yaml, create_output_directory, history_to_csv
 from .analysis import compute_metrics, print_metrics, create_overview_plot
 from .utils import handle_signals, get_termination_signals, above_tolerance
-from .models import WallStress, BulkStress, Pressure, LateralStress, Energy, Viscosity
+from .models import WallStress, BulkStress, Pressure, LateralStress, Energy
 from .models.kernels import copy_kernel_files
 from .md import Mock, LennardJones, GoldAlkane
 from .viz.plotting import _plot_height_1d_from_field, _plot_height_2d_from_field
@@ -195,9 +195,13 @@ class Problem:
         for model in (self.pressure, self.wall_stress_xz, self.wall_stress_yz,
                       self.lateral_stress_xx, self.lateral_stress_yy):
             model.clock = lambda: self.simtime
-        self.viscosity = Viscosity(self.fc, prop)
         self.topo = Topography(self.fc, self.grid, geo, prop, decomp=self.decomp,
-                               force_balance=force_balance, problem=self)
+                               force_balance=force_balance, solver=self.numerics['solver'])
+
+        if self.numerics['solver'] == 'fem':
+            from .implicit_setup import add_force_balance, add_gap_fields
+            add_gap_fields(self, self.solver.fields)
+            self.load_control = add_force_balance(self, self.solver)
 
         self.bEnergy = (self.numerics['solver'] == 'fem' and self.fem_solver['equations']['energy'])
         if self.bEnergy:
@@ -544,7 +548,7 @@ class Problem:
         if not keep_open:
             self._post_run()
 
-    def _pre_run(self, **kwargs) -> None:
+    def _pre_run(self) -> None:
         """Initialize time-stepping and GP models.
 
         Has to be called before the first call to :meth:`update`.
@@ -556,6 +560,9 @@ class Problem:
         self.residual_buffer = deque([self.residual, ], maxlen=100)
         self.tol = self.numerics['tol']
         self.max_it = self.numerics['max_it']
+
+        if self.numerics['solver'] == 'fem':
+            self.solver.init_topography()
 
         self.pressure.init_database(self.grid['dim'])
         self.wall_stress_xz.init_database(self.grid['dim'])
@@ -575,7 +582,7 @@ class Problem:
             for model in self._gp_models.values():
                 model.save_state()
 
-        self.solver.pre_run(**kwargs)
+        self.solver.pre_run()
 
     def _receive_signal(self, signum, frame) -> None:
         """
@@ -853,7 +860,8 @@ class Problem:
                 history_to_csv(os.path.join(self.outdir, f'gp_{name}.csv'), model.history)
 
         gap_moves = (self.prop['elastic']['enabled']
-                     or self.topo.force_balance
+                     or (self.force_balance is not None
+                         and self.force_balance['rigid_height_variation']['enabled'])
                      or (self.fem_solver is not None and self.fem_solver['physics']['squeeze']))
         if gap_moves:
             self.topofile = FileIONetCDF(self.topofilename, open_mode='append')
@@ -876,7 +884,9 @@ class Problem:
         """
         if self.numerics['solver'] != 'fem':
             raise NotImplementedError("save_state is only implemented for the FEM solver.")
-        self.solver.save_state(path)
+        self.solver.save_state(path, {
+            'step': self.step, 'simtime': self.simtime, 'dt': self.dt, 'residual': self.residual,
+            'residual_buffer': list(self.residual_buffer), 'kinetic_energy_old': self.kinetic_energy_old})
 
     def load_state(self, path: str) -> None:
         """
@@ -892,7 +902,13 @@ class Problem:
         """
         if self.numerics['solver'] != 'fem':
             raise NotImplementedError("load_state is only implemented for the FEM solver.")
-        self.solver.load_state(path)
+        if self.step is None:
+            self._pre_run()
+        state = self.solver.load_state(path)
+        self.residual_buffer = deque(state.pop('residual_buffer').tolist(), maxlen=self.residual_buffer.maxlen)
+        for name, value in state.items():
+            setattr(self, name, value)
+        self.solver.update_output_fields()
 
     # ---------------------------
     # Initialization and update helpers

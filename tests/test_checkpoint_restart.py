@@ -22,26 +22,17 @@
 # SOFTWARE.
 #
 
-"""Registry-driven checkpoint round-trip test.
+"""Checkpoints of the implicit solver.
 
-Rather than stepping a simulation and comparing trajectories (slow, and only
-exercises whatever state a given run happens to touch), this fills every field
-named in `CHECKPOINT_FIELD_REGISTRY` with known random data, saves, loads into
-a freshly constructed `Problem`, and asserts each field round-trips exactly.
-Walking the registry directly (instead of hardcoding a field list) means a new
-registry entry is automatically covered without touching this test.
-
-A single config with both elastic deformation and force-balance enabled is
-used so every non-energy registry entry actually resolves to a real value
-(the FEM solver's Newton loop itself is never run -- `_pre_run()` is enough to
-allocate all fields and controller state).
+Round trip of all stored values (random data, no time step needed), and exact continuation of a simple slider.
+Also runs in parallel: mpirun -np 2 python -m pytest tests/test_checkpoint_restart.py
 """
 
 import numpy as np
 import pytest
 
 from GaPFlow import Problem
-from GaPFlow.solver_implicit.checkpoint import CHECKPOINT_FIELD_REGISTRY, _resolve, _try_resolve
+from GaPFlow.solver_implicit.checkpoint import _local_arrays
 
 CONFIG = """
 options:
@@ -118,97 +109,178 @@ implicit_solver:
 """
 
 
-def _make_problem():
-    p = Problem.from_string(CONFIG)
-    p._pre_run()
-    return p
+SLIDER = """
+options:
+    silent: True
+    save_output: False
+grid:
+    Lx: 0.1
+    Ly: 0.1
+    Nx: 8
+    Ny: 4
+    xE: ['D', 'N', 'N']
+    xW: ['D', 'N', 'N']
+    yS: ['P', 'P', 'P']
+    yN: ['P', 'P', 'P']
+    xE_D: 877.7007
+    xW_D: 877.7007
+geometry:
+    type: parabolic
+    hmax: 2e-4
+    hmin: 1e-4
+    U: 1.0
+    V: 0.0
+numerics:
+    solver: fem
+    dt: 1e-5
+    max_it: 10
+properties:
+    EOS: DH
+    rho_ref: 877.7007
+    P0: 101325
+    C1: 3.5e7
+    C2: 1.23
+    shear: 0.0794
+    bulk: 0.0
+    p_cav: 0.0
+fem_solver:
+    max_iter: 2
+    R_norm_tol: 0.
+    equations: {cavitation: True}
+    physics: {inertia: True, squeeze: True}
+"""
 
 
-def _randomize_registry_state(solver, rng):
-    """Overwrite every field named in the registry with known random data.
+class Counter:
+    """Callback with a state: number, string, list, array and nested dict."""
 
-    Returns {key: value} of what was written, for later comparison. Skips
-    entries whose source doesn't resolve (e.g. energy-only fields, which
-    this config never activates).
-    """
-    written = {}
-    for key, entry in CHECKPOINT_FIELD_REGISTRY.items():
-        target = _try_resolve(solver, entry['source'])
-        if target is None:
-            continue
-        field_type = entry['type']
-        if field_type in ('nodal', 'nodal_P2', 'field', 'field_inplace'):
-            random_values = rng.uniform(-1.0, 1.0, size=target.shape)
-            target[...] = random_values
-            written[key] = random_values.copy()
-        else:
-            # Scalars are plain Python attributes -- set them directly rather
-            # than mutating the resolved value in place.
-            if key == 'residual_buffer':
-                value = [float(x) for x in rng.uniform(-1.0, 1.0, size=5)]
-            elif key == 'rhv_history':
-                value = [float(x) for x in rng.uniform(-1.0, 1.0, size=3)]
-            elif key == 'fb_bisect_phase':
-                value = 'bisect'
-            elif key == 'step':
-                value = int(rng.integers(0, 1000))
-            else:
-                value = float(rng.uniform(-1.0, 1.0))
-            _set_scalar(solver, entry['source'], value)
-            written[key] = value
+    def __init__(self, n=0):
+        self.state = {'n': n, 'phase': 'a', 'history': [1., 2.], 'nested': {'x': np.arange(3), 'done': False}}
 
-    solver.problem.topo.update(suspend_fb=True, suspend_def=True)
-    written['h'] = solver.problem.topo.h.copy()
-    written['deformation'] = solver.problem.topo.deformation.copy()
+    def __call__(self, ctx):
+        self.state['n'] += 1
 
-    return written
+    def get_state(self):
+        return self.state
+
+    def set_state(self, state):
+        self.state = state
 
 
-def _set_scalar(solver, source, value):
-    from GaPFlow.solver_implicit.checkpoint import _resolve_parent
-    obj, attr = _resolve_parent(solver, source)
-    setattr(obj, attr, value)
+@pytest.fixture
+def path(tmp_path_factory):
+    from mpi4py import MPI
+    return MPI.COMM_WORLD.bcast(str(tmp_path_factory.mktemp('ckpt') / 'state.npz'), root=0)
 
 
-def test_checkpoint_round_trips_every_registered_field():
-    rng = np.random.default_rng(0)
+def test_round_trip(path):
+    """All nodal and quad values, the force balance controller and the time data, incl. elastic deformation."""
+    problem = Problem.from_string(CONFIG)
+    problem._pre_run()
+    d = problem.decomp
+    for i, (key, a) in enumerate(_local_arrays(problem.solver.fields).items()):
+        q2 = not key.startswith('quad.') and '.j' in key
+        shape = np.array(d.nb_domain_grid_pts_P2) + 4 if q2 else np.array(d.nb_domain_grid_pts) + 2
+        values = np.random.default_rng(i).random((a.shape[0] if key.startswith('quad.') else 1, *shape))
+        loc = d.subdomain_locations_P2 if q2 else d.subdomain_locations
+        a[:] = values[:, loc[0]:loc[0] + a.shape[-2], loc[1]:loc[1] + a.shape[-1]].reshape(a.shape)
+    written = {key: a.copy() for key, a in _local_arrays(problem.solver.fields).items()}
+    assert {'dofs.p', 'dofs.jx', 'fields.h_init', 'fields.h_rigid', 'prev.rho_prev', 'models.h',
+            'quad.rho'} <= set(written)
 
-    p_save = _make_problem()
-    written = _randomize_registry_state(p_save.solver, rng)
-    assert written, "no registry entries resolved -- config no longer exercises checkpoint state"
+    control = problem.load_control.controller
+    control.set_state({'phase': 'bisect', 'step': 1e-8, 'last_residual_sign': -1., 'sum_alpha': 2.5,
+                       'converged': True})
+    problem.load_control.h_discrepancy = 0.3
+    problem.step, problem.simtime = 7, 0.7
+    problem.residual_buffer.extend([0.1, 0.2])
+    problem.save_state(path)
 
-    p_save.save_state("/tmp/ckpt_registry_roundtrip.npz")
-    del p_save
-
-    p_load = Problem.from_string(CONFIG)
-    p_load.load_state("/tmp/ckpt_registry_roundtrip.npz")
-
-    for key, expected in written.items():
-        entry = CHECKPOINT_FIELD_REGISTRY[key]
-        actual = _resolve(p_load.solver, entry['source'])
-        field_type = entry['type']
-
-        if field_type in ('nodal', 'nodal_P2'):
-            actual = actual[0]
-        if isinstance(expected, np.ndarray):
-            diff = np.abs(actual - expected).max()
-            assert diff == 0.0, f"'{key}' not bit-exact after round trip: max diff {diff}"
-        elif isinstance(expected, list):
-            assert list(actual) == pytest.approx(expected)
-        elif isinstance(expected, str):
-            assert actual == expected
-        else:
-            assert actual == pytest.approx(expected)
+    loaded = Problem.from_string(CONFIG)
+    loaded.load_state(path)
+    for key, a in _local_arrays(loaded.solver.fields).items():
+        np.testing.assert_array_equal(a, written[key], err_msg=key)
+    assert loaded.load_control.controller.get_state() == control.get_state()
+    assert loaded.load_control.h_discrepancy == 0.3
+    assert (loaded.step, loaded.simtime) == (7, 0.7)
+    assert list(loaded.residual_buffer) == list(problem.residual_buffer)
+    np.testing.assert_allclose(loaded.topo.h[1:-1, 1:-1], written['models.h'][1:-1, 1:-1])
 
 
-def test_checkpoint_skips_unresolvable_fields():
-    """Fields whose source doesn't resolve on this config (e.g. energy DOFs,
-    never activated here) are silently absent from the checkpoint file, not
-    written as garbage."""
+def _slider():
+    problem = Problem.from_string(SLIDER)
+    solver = problem.solver
+    solver.fields.add_field('k', 1.)
+    solver.models.set_custom_function('eta', lambda p, k: k * 0.08 * (1. + 1e-7 * p), relaxation_factor=0.5)
+    solver.models.set_custom_function('T', lambda T, p: T + 1e-5 * p, pointwise=False, update='step')
+    solver.add_callback(lambda ctx: ctx.fields.set_field('h_rigid', -1e-2 * ctx.t), 'step_start')
+    solver.add_callback(Counter(), 'step_end')
+    return problem
 
-    p_save = _make_problem()
-    p_save.save_state("/tmp/ckpt_registry_missing.npz")
 
-    npz = np.load("/tmp/ckpt_registry_missing.npz")
-    for key in ('nodal__E', 'nodal__theta', 'nodal__xi'):
-        assert key not in npz.files, f"'{key}' unexpectedly present in checkpoint"
+def test_continuation(path):
+    """Not converged steps (two iterations), relaxed model, moving gap: same result as without a restart.
+    Only the linear solver starts anew (rounding)."""
+    problem = _slider()
+    problem._pre_run()
+    for _ in range(2):
+        problem.update()
+    problem.solver.fields.set_field('k', 1.1)
+    problem.save_state(path)
+
+    restarted = _slider()
+    restarted.load_state(path)
+    for p in (problem, restarted):
+        for _ in range(2):
+            p.update()
+
+    assert restarted.step == 4 and restarted.simtime == problem.simtime
+    for name in ('jx', 'jy', 'p', 'theta', 'h', 'eta', 'T', 'k'):
+        np.testing.assert_allclose(restarted.solver.fields.get_field(name), problem.solver.fields.get_field(name),
+                                   rtol=1e-9, atol=1e-9 * (name in ('jy', 'theta')), err_msg=name)
+    np.testing.assert_allclose(restarted.residual_buffer, problem.residual_buffer, rtol=1e-6)
+
+    state = restarted.solver.callbacks.stateful['Counter'].state
+    assert state['n'] == 4 and state['phase'] == 'a' and state['nested']['done'] is False
+    np.testing.assert_array_equal(state['nested']['x'], np.arange(3))
+
+
+def test_file_content(path):
+    """Plain arrays only."""
+    problem = _slider()
+    problem._pre_run()
+    problem.save_state(path)
+    if problem.decomp.rank == 0:
+        with np.load(path) as npz:
+            assert npz['dofs.jx'].shape == tuple(np.array(problem.decomp.nb_domain_grid_pts_P2) + 4)
+            assert all(npz[key].dtype != object for key in npz.files)
+
+
+def test_differences_are_warnings(path):
+    problem = _slider()
+    problem._pre_run()
+    problem.save_state(path)
+
+    other = Problem.from_string(SLIDER)
+    other.solver.fields.add_field('c', 2.)
+    other.solver.models.set_custom_function('rho', lambda p: 877.7007)
+    if other.decomp.rank == 0:
+        with pytest.warns(UserWarning) as record:
+            other.load_state(path)
+        text = ' '.join(str(w.message) for w in record)
+        for part in ("'fields.k'", "'models.T'", "'callbacks.Counter'", "'fields.c'", "'rho'] have changed"):
+            assert part in text
+    else:
+        other.load_state(path)
+    assert np.all(other.solver.fields.get_field('c') == 2.)
+
+
+def test_callback_state_type(path):
+    problem = Problem.from_string(SLIDER)
+    counter = Counter()
+    counter.state = {'x': None}
+    problem.solver.add_callback(counter, 'step_end')
+    problem._pre_run()
+    if problem.decomp.size == 1:
+        with pytest.raises(TypeError, match='callbacks.Counter.x'):
+            problem.save_state(path)

@@ -48,7 +48,6 @@ Models
    Pressure
    BulkStress
    WallStress
-   Viscosity
    pressure
    sound
    viscosity

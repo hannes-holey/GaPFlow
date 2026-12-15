@@ -641,6 +641,18 @@ class DomainDecomposition:
         """MPI ghost exchange for a P2 field (ghost depth 2)."""
         self._decomp_P2.communicate_ghosts(field)
 
+    def physical_ghosts(self, n_ghost: int) -> list:
+        """Slices (ghost layers, adjacent inner layer) at the non-periodic boundaries of this rank,
+        x sides first."""
+        full = np.s_[:]
+        low, first = np.s_[:n_ghost], np.s_[n_ghost:n_ghost + 1]
+        high, last = np.s_[-n_ghost:], np.s_[-n_ghost - 1:-n_ghost]
+        sides = [(self.bc_at_W, (low, full), (first, full)),
+                 (self.bc_at_E, (high, full), (last, full)),
+                 (self.bc_at_S, (full, low), (full, first)),
+                 (self.bc_at_N, (full, high), (full, last))]
+        return [(ghost, inner) for active, ghost, inner in sides if active]
+
     def owns_boundary(self, bnd: str) -> bool:
         """Check if this rank owns the specified boundary."""
         return {'W': self.is_at_xW, 'E': self.is_at_xE,

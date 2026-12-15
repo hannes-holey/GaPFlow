@@ -438,15 +438,18 @@ class Assembly:
                     nnz=self._build_nnz_res(term.res),
                 )
 
-    def build_elastic_templates(self, elastic_deformation) -> None:
+    def build_elastic_templates(self, G3: NDArray, factor: 'str | None' = None) -> None:
         """Precompute injection templates for the Effective Influence Newton
         Method's elastic-influence Jacobian contribution
 
         Parameters
         ----------
-        elastic_deformation : GaPFlow.topography.ElasticDeformation
+        G3 : NDArray
+            Elastic Green's function around a node, shape (3, 3).
+        factor : str, optional
+            Quad field multiplied with the contributions.
         """
-        G3 = self._build_greens_function(elastic_deformation)
+        self.elastic_factor = factor
 
         for res in ('mass', 'mom_x', 'mom_y'):
             if res not in self.residuals:
@@ -469,28 +472,6 @@ class Assembly:
                     entries_per_quad=entries_per_quad,
                     nnz=self._get_nnz('mass', 'p'),
                 )
-
-    def _build_greens_function(self, elastic_deformation) -> NDArray:
-        """Return the 3x3 P1 elastic Green's function block; dx, dy in {-1, 0, 1}."""
-        decomp = self.grid_idx.decomp
-        Nx_padded = self.grid_idx.Nx_P1_padded
-        Ny_padded = self.grid_idx.Ny_P1_padded
-
-        p_impulse = np.zeros((Nx_padded, Ny_padded))
-        if decomp.rank == 0:
-            ix, iy = Nx_padded // 2, Ny_padded // 2
-            p_impulse[ix, iy] = 1.0
-
-        disp = elastic_deformation.get_deformation(p_impulse)
-
-        G3 = np.zeros((3, 3))
-        if decomp.rank == 0:
-            for dx in (-1, 0, 1):
-                for dy in (-1, 0, 1):
-                    G3[dx + 1, dy + 1] = disp[ix + dx, iy + dy]
-
-        decomp._mpi_comm.Bcast(G3, root=0)
-        return G3
 
     def _interpolate_G_quad(self, G_sub: NDArray, coords: NDArray, deriv: str = None) -> float:
         """Bilinearly (Q1) interpolate a 2x2 block of G3 to a quad point."""
@@ -690,7 +671,10 @@ class Assembly:
             for key, der_h in term.der_h.items():
                 tmpl = self.elastic_templates[key].get((res, td))
                 if tmpl is not None:
-                    self._scatter_quad_contribution(der_h(*dep_vars), tmpl)
+                    contribution = der_h(*dep_vars)
+                    if self.elastic_factor is not None:
+                        contribution = contribution * quad_fields[self.elastic_factor]
+                    self._scatter_quad_contribution(contribution, tmpl)
 
         return self._nnz_buf[:-1]
 

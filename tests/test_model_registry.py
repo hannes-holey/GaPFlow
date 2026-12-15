@@ -21,7 +21,8 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 #
-"""Model functions of the implicit solver, on a generalized Reynolds problem (keys `epsilon`, `rho_eff`)."""
+"""Model functions of the implicit solver, on a generalized Reynolds problem (keys `epsilon`, `rho_eff`)
+and on a HANS problem (viscosity, wall stress, stabilization)."""
 import jax.numpy as jnp
 import numpy as np
 import pytest
@@ -131,6 +132,34 @@ def test_arguments():
     np.testing.assert_allclose(qfm.get('epsilon', 'quad'), ref, rtol=1e-12)
 
 
+def test_added_field():
+    """User field as model argument, added before the run and changed later without recompilation."""
+    def solver_with(k_ads):
+        problem = Problem.from_string(CONFIG.format(properties=''))
+        problem.solver.quad_mgr.add_field('k_ads', k_ads(problem.decomp), padded=True)
+        problem.solver.models.set_custom_function('epsilon', lambda h, k_ads: k_ads * h)
+        problem._pre_run()
+        return problem.solver
+
+    solver = solver_with(lambda decomp: 2. + decomp.xx)
+    qfm = solver.quad_mgr
+    np.testing.assert_allclose(qfm.get_field('k_ads'), (2. + qfm.decomp.xx)[1:-1, 1:-1])
+    np.testing.assert_allclose(qfm.get('epsilon', 'quad'), qfm.get('k_ads', 'quad') * qfm.get('h', 'quad'))
+    qfm.set_field('k_ads', 3.)
+    solver.update_quad()
+    np.testing.assert_allclose(qfm.get('epsilon', 'quad'), 3. * qfm.get('h', 'quad'))
+    with pytest.raises(ValueError, match='already exists'):
+        qfm.add_field('k_ads', 1.)
+
+
+def test_time_step_field():
+    """`dt` follows the input at the start of every step."""
+    solver = _solver()
+    solver.problem.numerics['dt'] = 2e-5
+    solver.update()
+    np.testing.assert_allclose(solver.quad_mgr.get('dt', 'quad'), 2e-5)
+
+
 def test_previous_values():
     """At nodes and quad points: initial density before the first step, then the last converged one."""
     problem = Problem.from_string(CONFIG.format(properties=''))
@@ -204,7 +233,8 @@ def test_recompile():
 @pytest.mark.parametrize('models, message', [
     ({'epsilon': lambda p, k_ads: p}, 'unknown arguments'),
     ({'epsilon': lambda p, rho_eff: p}, 'are models'),
-    ({'h': lambda p: p}, 'already used by a field'),
+    ({'h_init': lambda p: p}, 'already used by a field'),
+    ({'h_init': (lambda p: p, {'pointwise': False})}, 'already used by a field'),
 ])
 def test_link_errors(models, message):
     with pytest.raises(ValueError, match=message):
@@ -232,3 +262,97 @@ def test_invert():
     assert grad(lambda y: invert(f, y, 1.5))(10.) == pytest.approx(1 / 13.)
     # parameter captured by the function: a x = y, dx/da = -x / a
     assert grad(lambda a: invert(lambda x: a * x, 6., 1.))(2.) == pytest.approx(-1.5)
+
+
+# -----------------------------------------------------------------------------
+# HANS
+# -----------------------------------------------------------------------------
+
+def _hans(cavitation=True, properties='', stabilization='{}', U=1.0, setup=lambda problem: None):
+    config = CONFIG[:CONFIG.index('fem_solver:')].format(properties=properties).replace('U: 1.0', f'U: {U}')
+    problem = Problem.from_string(config + f"""
+fem_solver:
+    equations: {{cavitation: {cavitation}}}
+    stabilization: {stabilization}
+""")
+    setup(problem)
+    problem._pre_run()
+    solver = problem.solver
+    X, Y = problem.decomp.xx / 0.1, problem.decomp.yy / 0.1
+    qfm = solver.quad_mgr
+    qfm.set_field('p', 1e5 * (2 + np.sin(3 * X) + np.cos(2 * Y)), padded=True)
+    if cavitation:
+        qfm.set_field('theta', 0.1 + 0.2 * X, padded=True)
+    solver.update_quad()
+    return solver
+
+
+def _couette_poiseuille(rho, theta, j, h, U_bot, U_top):
+    """Analytic wall stresses with constant viscosity."""
+    eta, rho = 0.0794 * (1 - theta), rho * (1 - theta)
+    return (2 * eta * (3 * j / rho - 2 * U_bot - U_top) / h,
+            -2 * eta * (3 * j / rho - U_bot - 2 * U_top) / h)
+
+
+@pytest.mark.parametrize('cavitation', [True, False])
+def test_user_wall_stress(cavitation):
+    ref = _hans(cavitation)
+    user = _hans(cavitation, setup=lambda problem: problem.set_custom_wall_stress(_couette_poiseuille))
+    keys = [f'{prefix}delta_tau_{d}z{suffix}' for d in 'xy'
+            for prefix, suffix in [('', ''), ('d', '_dp'), ('d', f'_dj{d}'), ('d', '_dh')]]
+    if cavitation:
+        keys += ['ddelta_tau_xz_dtheta', 'ddelta_tau_yz_dtheta']
+    for key in keys:
+        np.testing.assert_allclose(user.quad_mgr.get(key, 'quad'), ref.quad_mgr.get(key, 'quad'),
+                                   rtol=1e-9, atol=1e-12, err_msg=key)
+    a, b = ref.physical_record(), user.physical_record()
+    for key in ('friction_x_bot', 'friction_x_top', 'friction_y_bot', 'friction_y_top'):
+        assert a[key] == pytest.approx(b[key], rel=1e-9)
+
+
+def test_wall_stress_sees_pressure_gradient():
+    """Shear thinning: the shear rate includes the pressure gradient."""
+    thin, newton = _hans(properties=THINNING.replace('1.e2', '1.e-1'), U=1e-6), _hans(U=1e-6)
+    eta = thin.models.evaluate('eta', 'quad')['eta']
+    qfm = thin.quad_mgr
+    grad_p = np.hypot(qfm.get('d_dx_p', 'quad'), qfm.get('d_dy_p', 'quad'))
+    mu0 = 0.0794 * np.exp(1e-6 * qfm.get('p', 'quad'))
+    tau = np.maximum(qfm.get('h', 'quad') * grad_p / 2, mu0 * 1e-6 / qfm.get('h', 'quad'))
+    np.testing.assert_allclose(eta, mu0 * 0.1 / tau * np.arcsinh(tau / 0.1), rtol=1e-9)
+    np.testing.assert_allclose(qfm.get('delta_tau_xz', 'quad'),
+                               newton.quad_mgr.get('delta_tau_xz', 'quad') * eta / 0.0794, rtol=1e-9)
+
+
+def test_models_on_request():
+    """Models that no term needs: not stored, unknown arguments are no error, readout at the nodes works."""
+    solver = _hans(setup=lambda problem: problem.solver.models.set_custom_function('unused', lambda p, k_ads: p))
+    assert 'unused' not in solver.quad_mgr.quad_fields and 'eta' not in solver.quad_mgr.quad_fields
+    np.testing.assert_allclose(solver.quad_mgr.get_field('eta'), 0.0794)
+
+
+def test_friction_with_simpler_wall_stress_model():
+    """`tau_xz_bot` needs arguments that the active models do not need."""
+    def setup(problem):
+        for d in 'xy':
+            problem.solver.models.set_custom_function(f'delta_tau_{d}z', lambda p: 0. * p)
+    record = _hans(setup=setup).physical_record()
+    assert record['friction_x_bot'] == record['friction_x_top'] != 0.
+
+
+def test_stabilization_coefficients():
+    stabilization = '{oss: True, oss_alpha: 0.5, fc: True, fc_beta: 2.0, upg: True, upg_factor: 0.7}'
+    qfm = _hans(stabilization=stabilization).quad_mgr
+    dx, dy = 0.1 / 6, 0.1 / 4
+    rho_l = qfm.problem.prop['rho_l']
+    np.testing.assert_allclose(qfm.get('a_vec_x', 'quad'), rho_l * 0.5)
+    np.testing.assert_allclose(qfm.get('tau_a_x', 'quad'), 0.5 * dx / 2)
+    assert np.all(qfm.get('tau_a_y', 'quad') == 0.)
+    np.testing.assert_allclose(qfm.get('f_x', 'quad'), 0.35 * dx * np.sign(qfm.get('jx', 'quad')))
+    np.testing.assert_allclose(qfm.get('f_y', 'quad'), 0.35 * dy * np.sign(qfm.get('jy', 'quad')))
+
+    q = {key: qfm.get(key, 'quad') for key in ('jx', 'jy', 'theta', 'h', 'd_dx_jx', 'd_dy_jy', 'd_dx_theta',
+                                               'd_dy_theta', 'd_dx_h', 'd_dy_h', 'rho', 'rho_prev', 'theta_prev')}
+    res = ((1 - q['theta']) * (q['d_dx_jx'] + q['d_dy_jy']) - q['jx'] * q['d_dx_theta'] - q['jy'] * q['d_dy_theta']
+           + (1 - q['theta']) / q['h'] * (q['d_dx_h'] * q['jx'] + q['d_dy_h'] * q['jy'])
+           + (q['rho'] * (1 - q['theta']) - q['rho_prev'] * (1 - q['theta_prev'])) / 1e-5)
+    np.testing.assert_allclose(qfm.get('fc_tau', 'quad'), dx ** 2 * np.abs(res) * 1e5, rtol=1e-9)
