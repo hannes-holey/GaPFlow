@@ -165,7 +165,7 @@ def save_state(solver: "ImplicitSolver", path: str) -> None:
 
     xx = decomp.gather_global(decomp.xx)
     yy = decomp.gather_global(decomp.yy)
-    rho = decomp.gather_global_padded(solver.quad_mgr.nf('rho'))
+    rho = decomp.gather_global_padded(solver.quad_mgr.get('rho', 'node'))
 
     wsx, wsy = solver.problem.wall_stress_xz, solver.problem.wall_stress_yz
     tau_xz_net = decomp.gather_global_padded(wsx.upper[wsx._out_index] - wsx.lower[wsx._out_index])
@@ -236,7 +236,6 @@ def load_state(solver: "ImplicitSolver", path: str) -> None:
             setattr(obj, attr, value)
 
     solver.problem.pressure.pressure[:] = solver.quad_mgr.nf('p')
-    solver.quad_mgr.nf('rho')[:] = solver.quad_mgr._call_computed('rho_from_p', solver.quad_mgr.nf)
     solver.quad_mgr.sync_to_problem_q()
 
     solver.quad_mgr.update_quad_fields()

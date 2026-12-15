@@ -26,7 +26,7 @@
 
     d/dt(rho_eff h (1-theta)) = div(epsilon grad p) - div(rho_eff h (1-theta) U_m)
 
-epsilon(p, h) and rho_eff(p, h) come from `models/reynolds_functions.py`
+epsilon(p, h) and rho_eff(p, h) are models, see `physics/model_lib/reynolds.py`
 (default: rho h^3/(12 eta) and rho). rho_eff is the height-averaged density, used
 consistently in storage and Couette transport. Poiseuille and Couette terms in IBP form.
 """

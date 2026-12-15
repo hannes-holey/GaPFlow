@@ -489,7 +489,9 @@ class WallStress(GaussianProcessSurrogate):
                 if freeze_gradient:
                     return eta_in
                 p = eos_pressure(rho, self.prop, h)
-                eta_live = get_shear_viscosity(self, p, dp_dx, dp_dy, h)
+                eta_live = get_shear_viscosity(self.prop, p, dp_dx, dp_dy, h,
+                                               self.geo['U_bot'], self.geo['V_bot'],
+                                               self.geo['U_top'], self.geo['V_top'])
                 if underrelax_gradient_value:
                     eta_scaled = eta_live * alpha_underrelax
                     return eta_in + (eta_scaled - lax.stop_gradient(eta_scaled))
@@ -798,8 +800,8 @@ class Pressure(GaussianProcessSurrogate):
         return self.is_gp_model or self.prop['EOS'] == 'user'
 
     def _build_eos_functions(self, f0) -> None:
+        self.f_point = f0
         f1 = grad(f0, argnums=0)
-        f2 = grad(f1, argnums=0)
 
         def _newton_invert(p_target, h, rho_init, n_steps=10):
             def step(rho, _):
@@ -812,8 +814,6 @@ class Pressure(GaussianProcessSurrogate):
 
         self.p_from_rho = vmap2(f0)
         self.dp_drho = vmap2(f1)
-        self.d2p_drho2 = vmap2(f2)
-        self.drho_dp = vmap2(lambda rho, h: 1.0 / f1(rho, h))
         self.rho_from_p = vmap2_inv(_newton_invert)
 
     def _check_user_eos(self, rtol: float = 1e-6) -> None:
@@ -851,14 +851,11 @@ class Pressure(GaussianProcessSurrogate):
 
             f0 = lambda rho: eos_pressure(rho, self.prop)
             f1 = grad(f0, argnums=0)
-            f2 = grad(f1, argnums=0)
 
             vmap2 = lambda f: jit(vmap(vmap(f, in_axes=0), in_axes=0))
 
             self.p_from_rho = vmap2(f0)
             self.dp_drho = vmap2(f1)
-            self.d2p_drho2 = vmap2(f2)
-            self.drho_dp = vmap2(lambda rho: 1.0 / f1(rho))
             self.rho_from_p = vmap2(lambda p: eos_rho(p, self.prop))
 
 

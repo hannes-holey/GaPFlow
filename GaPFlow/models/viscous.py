@@ -1017,28 +1017,24 @@ def stress_top_yz(q, h, U_bot, V_bot, U_top, V_top, eta, zeta, Ls_bot, Ls_top,
     return tau_yz
 
 
-def get_shear_viscosity(stress_object, p=None, dp_dx=None, dp_dy=None, h=None):
-    s = stress_object
+def get_shear_viscosity(prop, p, dp_dx, dp_dy, h, U_bot, V_bot, U_top, V_top):
 
     # piezoviscosity
-    if 'piezo' in s.prop.keys():
-        mu0 = piezoviscosity(p, s.prop['shear'], s.prop['piezo'])
+    if 'piezo' in prop.keys():
+        mu0 = piezoviscosity(p, prop['shear'], prop['piezo'])
     else:
-        mu0 = s.prop['shear']
+        mu0 = prop['shear']
     # shear-thinning
-    if 'thinning' in s.prop.keys():
-        _dp_dx = dp_dx if dp_dx is not None else s.dp_dx
-        _dp_dy = dp_dy if dp_dy is not None else s.dp_dy
-        _h = h if h is not None else s.height
-        shear_rate = shear_rate_avg(_dp_dx,
-                                    _dp_dy,
-                                    _h,
-                                    np.hypot(s.geo['U_bot'], s.geo['V_bot']),
-                                    np.hypot(s.geo['U_top'], s.geo['V_top']),
+    if 'thinning' in prop.keys():
+        shear_rate = shear_rate_avg(dp_dx,
+                                    dp_dy,
+                                    h,
+                                    jnp.hypot(U_bot, V_bot),
+                                    jnp.hypot(U_top, V_top),
                                     mu0)
 
         shear_viscosity = mu0 * shear_thinning_factor(shear_rate, mu0,
-                                                      s.prop['thinning'])
+                                                      prop['thinning'])
     else:
         shear_viscosity = mu0
     return shear_viscosity

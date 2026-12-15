@@ -34,6 +34,7 @@ from scipy.ndimage import zoom
 
 from .elements import TaylorHoodQ2Q1
 from .fieldspec import NODAL_P1, NODAL_P2, QUAD_FIELD_REGISTRY, resolve_source, categorize_registry_fields
+from .model_registry import ModelRegistry
 from .terms import collect_required_fields
 
 
@@ -70,7 +71,8 @@ class QuadFieldManager:
                  add_fields: List[str],
                  elements: TaylorHoodQ2Q1,
                  decomp: "DomainDecomposition",
-                 terms: list) -> None:
+                 terms: list,
+                 models: ModelRegistry) -> None:
 
         self.problem = problem
         self.energy = energy
@@ -80,13 +82,13 @@ class QuadFieldManager:
         self.elements = elements
         self.decomp = decomp
         self.terms = terms
+        self.models = models
 
         self.dx = problem.grid['dx']
         self.dy = problem.grid['dy']
 
         self.nodal_fields: Dict[str, Field] = {}
         self.quad_fields: Dict[str, Field] = {}
-        self.model_keys: Set[str] = set()
 
         self.nf = lambda name: self.nodal_fields[name].pg[0]
         self.qf = lambda name: self.quad_fields[name].pg
@@ -113,6 +115,12 @@ class QuadFieldManager:
         for name in NODAL_P2:
             if name in self.variables:
                 self.nodal_fields[name] = fc_P2.real_field(f'{name}_nodal', 1, 'pixel')
+
+        # ---- Values of the previous time step ----
+        self.prev_keys = sorted(name for name in self.quad_field_keys if name.endswith('_prev'))
+        for name in self.prev_keys:
+            collection = fc_P2 if self._is_q2(name) else fc
+            self.nodal_fields[name] = collection.real_field(f'{name}_nodal', 1, 'pixel')
 
         # ---- Quadrature fields ----
         nb_quad_sq = self.elements.Quadrature.nb_points
@@ -145,7 +153,13 @@ class QuadFieldManager:
         which are part of the overall quad fields, are not."""
 
         plain, der = collect_required_fields(self.terms)
+        for name in self.models.args:
+            gradient = GRADIENT_KEY.fullmatch(name)
+            if gradient:
+                der.add(name)
+            plain.add(gradient[2] if gradient else name)
         plain = self._add_dependent_fields(plain)
+        plain |= {name[:-5] for name in plain if name.endswith('_prev')}
 
         nodal_fields = {name for name in plain if name in self._reg_nodal}
         quad_fields = plain | der
@@ -158,7 +172,7 @@ class QuadFieldManager:
     # =========================================================================
 
     def _element_for(self, name: str):
-        if name in NODAL_P2:
+        if self._is_q2(name):
             return self.elements.Q2
         return self.elements.Q1
 
@@ -197,7 +211,7 @@ class QuadFieldManager:
     # =========================================================================
 
     def add_model_output(self, name: str, node: bool = False) -> None:
-        """Register `name` as model output: written with `set`, not by `update_quad_fields`.
+        """Allocate the fields of a model output, written with `set`.
 
         Parameters
         ----------
@@ -207,11 +221,19 @@ class QuadFieldManager:
             Also store nodal values, by default only quad values.
         """
         fc = self.decomp.fc
-        self.model_keys.add(name)
         if name not in self.quad_fields:
             self.quad_fields[name] = fc.real_field(f'{name}_q', 1, 'quad')
         if node and name not in self.nodal_fields:
             self.nodal_fields[name] = fc.real_field(f'{name}_nodal', 1, 'pixel')
+
+    def is_field(self, name: str) -> bool:
+        """True if `name` is a DOF, a field, or the gradient or previous value of one (or of a model)."""
+        gradient = GRADIENT_KEY.fullmatch(name)
+        if gradient:
+            return gradient[2] in self.nodal_fields
+        if name.endswith('_prev'):
+            return name[:-5] in self.models.models or self.is_field(name[:-5])
+        return name in self.nodal_fields or name in QUAD_FIELD_REGISTRY
 
     def get(self, name: str, loc: str) -> NDArray:
         """Values on this rank: 'node' = Q1 nodes incl. ghosts, 'quad' = (nb_sq, nb_quad_sq)."""
@@ -231,7 +253,7 @@ class QuadFieldManager:
 
     def _is_q2(self, name: str) -> bool:
         gradient = GRADIENT_KEY.fullmatch(name)
-        return (gradient[2] if gradient else name) in NODAL_P2
+        return (gradient[2] if gradient else name).removesuffix('_prev') in NODAL_P2
 
     def _node_values(self, name: str) -> NDArray:
         """Nodal values on the own grid of `name` incl. ghosts; gradients as central differences."""
@@ -245,6 +267,9 @@ class QuadFieldManager:
             axis, base = gradient.groups()
             spacing = getattr(self, f'd{axis}') / (2 if self._is_q2(base) else 1)
             return np.gradient(self.nf(base), spacing, axis='xy'.index(axis))
+        values = self.models.node_values(name)
+        if values is not None:
+            return values
         raise KeyError(f"no nodal values of '{name}', stored: {sorted(self.nodal_fields)}")
 
     # =========================================================================
@@ -253,7 +278,7 @@ class QuadFieldManager:
 
     def get_field(self, name: str, gather: bool = False, padded: bool = False,
                   grid: Optional[str] = None) -> Optional[NDArray]:
-        """Copy of the nodal values of a field or of its gradient ('d_dx_p').
+        """Copy of the nodal values of a field, of its gradient ('d_dx_p') or of a model.
 
         Parameters
         ----------
@@ -362,7 +387,7 @@ class QuadFieldManager:
     def sync_to_problem_q(self) -> None:
         """Sync FEM-owned nodal fields back to problem.q."""
         p = self.problem
-        p.q[0] = self.nf('rho')
+        p.q[0] = self.get('rho', 'node')
         base_slots = len(self.variables) - len(self.add_fields)
         if 'jx' in self.variables:
             p.q[1] = self.nf('jx')[::2, ::2]
@@ -376,11 +401,10 @@ class QuadFieldManager:
         p = self.problem
 
         # P1 fields
-        self.nf('rho')[:] = p.q[0]
-        # Populate nodal fields (e.g. h) needed as args for p_from_rho before calling it
         for name in self.nodal_field_keys:
             self.nf(name)[:] = resolve_source(p, QUAD_FIELD_REGISTRY[name]['source'])
-        self.nf('p')[:] = self._call_computed('p_from_rho', self.nf)
+        eos_args = (p.q[0], p.topo.h) if p.pressure.takes_h else (p.q[0],)
+        self.nf('p')[:] = p.pressure.p_from_rho(*eos_args)
         self.problem.pressure.pressure[:] = self.nf('p')
 
         base_slots = len(self.variables) - len(self.add_fields)
@@ -397,6 +421,17 @@ class QuadFieldManager:
             if 'jy' in self.variables:
                 self.nf('jy')[:] = zoom(p.q[2], zoom_factors, order=1)
 
+        # Initial '_prev' values, for models that take them as argument
+        for name in self.prev_keys:
+            base = name[:-5]
+            if base == 'rho':
+                self.nf(name)[:] = p.q[0]
+            elif base in self.nodal_fields:
+                self.nf(name)[:] = self.nf(base)
+            else:
+                continue
+            self.interpolate_nodal_to_quad(name)
+
     # =========================================================================
     # Field updates  (called once per Newton step)
     # =========================================================================
@@ -409,8 +444,6 @@ class QuadFieldManager:
         p_nodal = self.nf('p')
         self.problem.pressure.pressure[:] = p_nodal
 
-        # rho update
-        self.nf('rho')[:] = self._call_computed('rho_from_p', self.nf)
         self.sync_to_problem_q()
 
         # height update (needs updated p in pressure module)
@@ -460,10 +493,6 @@ class QuadFieldManager:
         for name in self.nodal_field_keys | set(self.variables):
             self.interpolate_nodal_to_quad(name)
 
-        # Special case for: rho_quad <- p_quad: we need an initial guess for rho_quad
-        self.interpolate_nodal_to_quad('rho')
-        q('rho')[:] = self._call_computed('rho_from_p', q)
-
         # Scalar Broadcast
         for name in self.quad_field_keys:
             if name in self._reg_scalar:
@@ -476,13 +505,13 @@ class QuadFieldManager:
             elif name.startswith('d_dy_'):
                 q(name)[:] = self._deriv_pg(name[5:], 'y')
 
-        # rho_avg must be ready before the computed loop (d2p_drho2 depends on it)
-        if 'rho_avg' in self.quad_fields:
-            q('rho_avg')[:] = 0.5 * (q('rho') + q('rho_prev'))
+        # Models
+        self.models.update('node')
+        self.models.update('quad')
 
         # Computed fields
         for name in self._reg_computed:
-            if name in self.quad_field_keys and name not in self.model_keys:
+            if name in self.quad_field_keys:
                 entry = QUAD_FIELD_REGISTRY[name]
                 func = resolve_source(p, entry['source'])
                 args = tuple(q(a) for a in entry['args'])
@@ -565,18 +594,8 @@ class QuadFieldManager:
         return {name: self.get_quad_sq(name) for name in self.quad_fields}
 
     def store_prev_values(self) -> None:
-        """Store current quad values for time derivatives."""
-        for var in self.variables:
-            prev_key = f'{var}_prev'
-            if var in self.quad_fields and prev_key in self.quad_fields:
-                self.qf(prev_key)[:] = self.qf(var).copy()
-        if 'h_prev' in self.quad_fields:
-            self.qf('h_prev')[:] = self.qf('h').copy()
-        if 'rho_prev' in self.quad_fields:
-            self.qf('rho_prev')[:] = self.qf('rho').copy()
-        if 'rho_eff_prev' in self.quad_fields:
-            self.qf('rho_eff_prev')[:] = self.qf('rho_eff').copy()
-        if 'dp_drho_prev' in self.quad_fields:
-            self.qf('dp_drho_prev')[:] = self.qf('dp_drho').copy()
-        if 'p_prev' in self.quad_fields:
-            self.qf('p_prev')[:] = self.qf('p').copy()
+        """Store current values for time derivatives."""
+        nodal = {name: self._node_values(name[:-5]).copy() for name in self.prev_keys}
+        for name in self.prev_keys:
+            self.nf(name)[:] = nodal[name]
+            self.qf(name)[:] = self.qf(name[:-5])

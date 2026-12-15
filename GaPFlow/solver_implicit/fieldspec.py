@@ -77,7 +77,7 @@ RES_GRID = {
     'oss_proj': 'P1',
 }
 
-NODAL_P1 = ['rho', 'p']
+NODAL_P1 = ['p']
 NODAL_P2 = ['jx', 'jy']
 
 # Shared arg lists for groups of computed fields with identical inputs
@@ -87,8 +87,6 @@ _ARGS_YZ = ['rho', 'jx', 'jy', 'h', 'd_dy_h', 'U_bot', 'V_bot', 'U_top',
             'V_top', 'Ls', 'theta', 'd_dx_p', 'd_dy_p', 'eta']
 _ARGS_T = ['rho', 'jx', 'jy', 'E']
 _ARGS_S = ['h', 'eta', 'rho', 'E', 'jx', 'jy', 'U_bot', 'V_bot', 'Tb_top', 'Tb_bot']
-_ARGS_EPS = ['rho', 'h', 'eta', 'drho_dp', 'p']
-_ARGS_RHO_EFF = ['rho', 'drho_dp']
 
 QUAD_FIELD_REGISTRY = {
     # ------------------------------------------------------------------
@@ -113,20 +111,6 @@ QUAD_FIELD_REGISTRY = {
     # ------------------------------------------------------------------
     # computed: physics method called with quad field arguments
     # ------------------------------------------------------------------
-    'p_from_rho': {'type': 'computed', 'source': 'pressure.p_from_rho', 'args': ['rho']},
-    'rho_from_p': {'type': 'computed', 'source': 'pressure.rho_from_p', 'args': ['p']},
-    'drho_dp': {'type': 'computed', 'source': 'pressure.drho_dp', 'args': ['rho']},
-    'dp_drho': {'type': 'computed', 'source': 'pressure.dp_drho', 'args': ['rho']},
-    'd2p_drho2': {'type': 'computed', 'source': 'pressure.d2p_drho2', 'args': ['rho_avg']},
-
-    # generalized Reynolds (after drho_dp: computed fields are evaluated in registry order)
-    'epsilon': {'type': 'computed', 'source': 'reynolds_eps.epsilon', 'args': _ARGS_EPS},
-    'depsilon_dp': {'type': 'computed', 'source': 'reynolds_eps.depsilon_dp', 'args': _ARGS_EPS},
-    'depsilon_dh': {'type': 'computed', 'source': 'reynolds_eps.depsilon_dh', 'args': _ARGS_EPS},
-    'rho_eff': {'type': 'computed', 'source': 'reynolds_rho_eff.rho_eff', 'args': _ARGS_RHO_EFF},
-    'drho_eff_dp': {'type': 'computed', 'source': 'reynolds_rho_eff.drho_eff_dp', 'args': _ARGS_RHO_EFF},
-    'drho_eff_dh': {'type': 'computed', 'source': 'reynolds_rho_eff.drho_eff_dh', 'args': _ARGS_RHO_EFF},
-
     # wall stress xz
     'tau_xz': {'type': 'computed', 'source': 'wall_stress_xz.tau', 'args': _ARGS_XZ},
     'dtau_xz_drho': {'type': 'computed', 'source': 'wall_stress_xz.dtau_drho', 'args': _ARGS_XZ},
@@ -165,14 +149,6 @@ QUAD_FIELD_REGISTRY = {
     'dS_djy': {'type': 'computed', 'source': 'energy.q_wall_grad_jy', 'args': _ARGS_S},
     'dS_dE': {'type': 'computed', 'source': 'energy.q_wall_grad_E', 'args': _ARGS_S},
 
-    # Values of the previous time step (store_prev_values)
-    'h_prev': {'type': 'computed', 'source': None, 'args': []},
-    'rho_prev': {'type': 'computed', 'source': None, 'args': []},
-    'rho_eff_prev': {'type': 'computed', 'source': None, 'args': []},
-    'dp_drho_prev': {'type': 'computed', 'source': None, 'args': []},
-    'p_prev': {'type': 'computed', 'source': None, 'args': []},
-    'rho_avg': {'type': 'computed', 'source': None, 'args': ['rho_prev']},
-
     # OSS stabilization (computed inline in _update_oss_quad_fields)
     'a_vec_x': {'type': 'computed', 'source': None, 'args': ['jx']},
     'a_vec_y': {'type': 'computed', 'source': None, 'args': ['jy']},
@@ -194,14 +170,6 @@ QUAD_FIELD_REGISTRY = {
 
 
 # TODO: we need to allow arbitrary arg-combinations
-_GP_ARGS_PRESSURE = {
-    'p_from_rho': ['rho', 'h'],
-    'rho_from_p': ['p', 'h', 'rho'],  # rho for initial guess
-    'dp_drho': ['rho', 'h'],
-    'drho_dp': ['rho', 'h'],
-    'd2p_drho2': ['rho', 'h'],
-}
-
 _GP_ARGS_WALL_STRESS_XZ = {
     'tau_xz': ['rho', 'jx', 'h'],
     'dtau_xz_drho': ['rho', 'jx', 'h'],
@@ -236,36 +204,24 @@ _CUSTOM_ARGS_WALL_STRESS_YZ = {name: ['rho', 'theta', 'jy', 'h', 'V_bot', 'V_top
                                for name in _GP_ARGS_WALL_STRESS_YZ}
 
 
-_CUSTOM_ARGS_EPS = {name: ['p', 'h'] for name in ('epsilon', 'depsilon_dp', 'depsilon_dh')}
-
-_CUSTOM_ARGS_RHO_EFF = {name: ['p', 'h'] for name in ('rho_eff', 'drho_eff_dp', 'drho_eff_dh')}
-
-
 _DEFAULT_REGISTRY_ARGS = {
     name: list(QUAD_FIELD_REGISTRY[name]['args'])
-    for block in (_GP_ARGS_PRESSURE, _GP_ARGS_WALL_STRESS_XZ, _GP_ARGS_WALL_STRESS_YZ,
-                  _CUSTOM_ARGS_EPS, _CUSTOM_ARGS_RHO_EFF)
+    for block in (_GP_ARGS_WALL_STRESS_XZ, _GP_ARGS_WALL_STRESS_YZ)
     for name in block
 }
 
 
-def patch_registry_for_gp(pressure: bool = True,
-                          wall_stress_xz: bool = False,
+def patch_registry_for_gp(wall_stress_xz: bool = False,
                           wall_stress_yz: bool = False,
                           custom_xz: bool = False,
-                          custom_yz: bool = False,
-                          custom_eps: bool = False,
-                          custom_rho_eff: bool = False) -> None:
+                          custom_yz: bool = False) -> None:
     for name, args in _DEFAULT_REGISTRY_ARGS.items():
         QUAD_FIELD_REGISTRY[name]['args'] = list(args)
     for active, block in [
-        (pressure, _GP_ARGS_PRESSURE),
         (wall_stress_xz, _GP_ARGS_WALL_STRESS_XZ),
         (wall_stress_yz, _GP_ARGS_WALL_STRESS_YZ),
         (custom_xz, _CUSTOM_ARGS_WALL_STRESS_XZ),
         (custom_yz, _CUSTOM_ARGS_WALL_STRESS_YZ),
-        (custom_eps, _CUSTOM_ARGS_EPS),
-        (custom_rho_eff, _CUSTOM_ARGS_RHO_EFF),
     ]:
         if active:
             for name, args in block.items():

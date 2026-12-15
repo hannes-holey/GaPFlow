@@ -39,6 +39,8 @@ import numpy.typing as npt
 from ..parallel import MPI
 from .elements import TaylorHoodQ2Q1
 from .grid_index import GridIndexManager
+from .model_registry import ModelRegistry
+from .physics.model_lib import make_epsilon, make_epsilon_invert, make_rho, make_rho_invert
 from .quad_fields import QuadFieldManager
 from .assembly import Assembly
 from .fieldspec import FieldSpec, VAR_GRID, RES_GRID, patch_registry_for_gp
@@ -48,7 +50,7 @@ from ..bc import (GhostUpdater, BoundarySpec, BND_IDX, sample_bc_spec,
                   translate_bc_rho_to_p, resolve_pressure_bcs)
 from ..models.pressure import eos_rho
 from .solution_guards import clamp_solution
-from .terms import get_active_terms
+from .terms import collect_required_fields, get_active_terms
 from .scaling import build_scaling, build_scaling_from_blocks
 from . import checkpoint
 from ..logging import get_logger
@@ -79,6 +81,7 @@ class ImplicitSolver:
         self.R_norm_history: List[List[float]] = []
         self.rank = problem.decomp.rank
         self.cb_list: List[Callable[["ImplicitSolver"], None]] = []
+        self.models = ModelRegistry()
 
         self._build_variable_and_residual_lists()
 
@@ -227,7 +230,33 @@ class ImplicitSolver:
             elements=self.elements,
             decomp=self.problem.decomp,
             terms=self.terms,
+            models=self.models,
         )
+
+    def _set_standard_models(self) -> None:
+        """Models from the YAML input, for all keys without a user function."""
+        p = self.problem
+        if p.pressure.takes_h:
+            p_of_rho = lambda rho, h: p.pressure.f_point(rho, h)
+            rho = make_rho_invert(p_of_rho)
+        else:
+            rho = make_rho(p.prop)
+        standard = {'rho': (rho, {})}
+
+        if p.fem_solver['equations']['generalized_reynolds']:
+            visc = p.prop['viscosity']
+            epsilon = make_epsilon_invert(p.prop, p_of_rho) if p.pressure.takes_h else make_epsilon(p.prop)
+            standard['epsilon'] = (epsilon, {'relaxation_factor': visc['alpha_underrelax'],
+                                             'apply_relaxation_to_gradient': visc['underrelax_gradient_value']})
+            standard['rho_eff'] = (rho, {})
+
+        for key, (fn, options) in standard.items():
+            if key not in self.models.models:
+                self.models.set_custom_function(key, fn, **options)
+
+    def _link_models(self) -> None:
+        plain, der = collect_required_fields(self.terms)
+        self.models.link(self.quad_mgr, plain | der)
 
     def _build_assembly(self) -> None:
         self.assembly = Assembly(
@@ -245,9 +274,6 @@ class ImplicitSolver:
         p.wall_stress_yz.build_grad()
         if self.energy:
             p.energy.build_grad()
-        if p.fem_solver['equations']['generalized_reynolds']:
-            p.reynolds_eps.build_grad()
-            p.reynolds_rho_eff.build_grad()
 
     def _build_terms(self) -> None:
         p = self.problem
@@ -414,6 +440,9 @@ class ImplicitSolver:
                 model.update(residuals=p.residual_buffer, predictor=True)
                 if model.gp is not gp_before:
                     model.build_grad()
+                    if model is p.pressure:
+                        for key in self.models.models:
+                            self.models.recompile_custom_function(key)
 
     def update_output_fields(self) -> None:
         """Update stress models to ensure output fields are up to date before writing."""
@@ -437,18 +466,17 @@ class ImplicitSolver:
 
         p = self.problem
 
-        patch_registry_for_gp(pressure=False)
+        patch_registry_for_gp()
+        self._set_standard_models()
         self._init_quad_fields()
+        self._link_models()
         self._build_assembly()
         self._build_jit_functions()
         patch_registry_for_gp(
-            pressure=p.pressure.takes_h,
             wall_stress_xz=p.wall_stress_xz.is_gp_model,
             wall_stress_yz=p.wall_stress_yz.is_gp_model,
             custom_xz=p.wall_stress_xz.is_custom,
             custom_yz=p.wall_stress_yz.is_custom,
-            custom_eps=p.reynolds_eps.is_custom,
-            custom_rho_eff=p.reynolds_rho_eff.is_custom,
         )
 
         self.build_boundary_conditions()

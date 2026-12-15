@@ -43,7 +43,6 @@ from .io import read_yaml_input, write_yaml, create_output_directory, history_to
 from .analysis import compute_metrics, print_metrics, create_overview_plot
 from .utils import handle_signals, get_termination_signals, above_tolerance
 from .models import WallStress, BulkStress, Pressure, LateralStress, Energy, Viscosity
-from .models import ReynoldsEpsilon, ReynoldsRhoEff
 from .models.kernels import copy_kernel_files
 from .md import Mock, LennardJones, GoldAlkane
 from .viz.plotting import _plot_height_1d_from_field, _plot_height_2d_from_field
@@ -197,8 +196,6 @@ class Problem:
                       self.lateral_stress_xx, self.lateral_stress_yy):
             model.clock = lambda: self.simtime
         self.viscosity = Viscosity(self.fc, prop)
-        self.reynolds_eps = ReynoldsEpsilon(prop)
-        self.reynolds_rho_eff = ReynoldsRhoEff()
         self.topo = Topography(self.fc, self.grid, geo, prop, decomp=self.decomp,
                                force_balance=force_balance, problem=self)
 
@@ -761,7 +758,7 @@ class Problem:
             It has to include the EoS and viscosity law itself (closed form in p).
         """
         self._check_generalized_reynolds('set_custom_epsilon', epsilon_of_p)
-        self.reynolds_eps.custom_fn = epsilon_of_p
+        self.solver.models.set_custom_function('epsilon', lambda p, h: epsilon_of_p(p, h))
 
     def set_custom_rho_eff(self, rho_eff_of_p: callable) -> None:
         """Set a custom effective, height-averaged density for the generalized Reynolds equation.
@@ -776,7 +773,7 @@ class Problem:
             Scalar, JAX-differentiable function ``rho_eff_of_p(p, h) -> rho_eff`` (SI units).
         """
         self._check_generalized_reynolds('set_custom_rho_eff', rho_eff_of_p)
-        self.reynolds_rho_eff.custom_fn = rho_eff_of_p
+        self.solver.models.set_custom_function('rho_eff', lambda p, h: rho_eff_of_p(p, h))
 
     # ---------------------------
     # Single time step (update)

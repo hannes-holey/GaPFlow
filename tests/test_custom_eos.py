@@ -99,8 +99,8 @@ def test_custom_eos_with_gap_height():
     problem.set_custom_eos(lambda rho, h: P0 * (1.0 + 0.1 * h / 1.0e-5) * rho**EXPONENT)
     problem.run()
 
-    nf = problem.solver.quad_mgr.nf
-    p, rho, h = nf('p'), nf('rho'), nf('h')
+    get = problem.solver.quad_mgr.get_field
+    p, rho, h = get('p', padded=True), get('rho', padded=True), get('h', padded=True)
     p_expected = problem.pressure.p_from_rho(rho, h)
     np.testing.assert_allclose(p, p_expected, rtol=1e-8)
     assert not np.allclose(h, h.flat[0])

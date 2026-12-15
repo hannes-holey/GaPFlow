@@ -95,8 +95,20 @@ TERMS = [
 ]
 
 
+PIEZO = """    piezo:
+        name: Barus
+        aB: 1.e-6
+"""
+
+
+def _p_dh(rho):
+    return P0 + C1 * (rho / RHO0 - 1.0) / (C2 - rho / RHO0)
+
+
 def _make_solver(variant: str) -> ImplicitSolver:
-    problem = Problem.from_string(CONFIG)
+    problem = Problem.from_string(CONFIG + (PIEZO if variant == 'piezo' else ''))
+    if variant == 'user_eos':
+        problem.set_custom_eos(_p_dh)
     if variant == 'custom':
         problem.set_custom_epsilon(_epsilon)
         problem.set_custom_rho_eff(_rho_eff)
@@ -126,7 +138,7 @@ def _init_state(solver: ImplicitSolver) -> None:
     solver.quad_mgr.qf('h_prev')[:] *= 0.9
 
 
-@pytest.fixture(scope='module', params=['default', 'custom'])
+@pytest.fixture(scope='module', params=['default', 'piezo', 'user_eos', 'custom'])
 def solver(request):
     s = _make_solver(request.param)
     _init_state(s)

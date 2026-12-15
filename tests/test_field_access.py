@@ -62,21 +62,18 @@ properties:
     rho_ref: 850.
 fem_solver:
     equations:
-        generalized_reynolds: {gen_reynolds}
-        reynolds: {gen_reynolds}
-        cavitation: {gen_reynolds}
+        cavitation: False
 """
 
 N, P, D = "['N', 'D', 'D']", "['P', 'P', 'P']", "['D', 'D', 'D']"
 PERIODIC = [(False, False), (False, True), (True, False), (True, True)]
 
 
-def _make_problem(periodic=(False, False), gen_reynolds=False):
+def _make_problem(periodic):
     bcs = [P if per else D for per in periodic]
     values = ''.join(f"\n    {side}_D: 850." for per, sides in zip(periodic, (('xE', 'xW'), ('yS', 'yN')))
                      if not per for side in sides)
-    return Problem.from_string(CONFIG.format(x=bcs[0], y=bcs[1], dirichlet=values.strip() or 'dim: 2',
-                                             gen_reynolds=gen_reynolds))
+    return Problem.from_string(CONFIG.format(x=bcs[0], y=bcs[1], dirichlet=values.strip() or 'dim: 2'))
 
 
 @pytest.fixture(params=PERIODIC, ids=lambda per: ''.join('P' if x else 'N' for x in per))
@@ -203,29 +200,14 @@ def test_unknown_key(qfm):
         qfm.get_field('does_not_exist')
 
 
-def test_model_output():
-    problem = _make_problem(gen_reynolds=True)
-    problem._pre_run()
-    solver = problem.solver
-    qfm = solver.quad_mgr
-    qfm.set_field('p', 1e5 * (1 + np.random.default_rng(0).random(qfm.decomp.nb_domain_grid_pts)), scatter=True)
-    R_ref = solver.get_R(solver.get_q_nodal())
-    keys = ('epsilon', 'depsilon_dp')
-    ref = {key: qfm.get(key, 'quad').copy() for key in keys}
-
-    # once registered, the values come from `set` only and reach the assembly
-    for key in keys:
-        qfm.add_model_output(key)
-        qfm.set(key, 'quad', 2. * ref[key])
-        np.testing.assert_array_equal(qfm.get(key, 'quad'), 2. * ref[key])
-    R = solver.get_R(solver.get_q_nodal())
-    np.testing.assert_array_equal(qfm.get('epsilon', 'quad'), 2. * ref['epsilon'])
-    assert not np.allclose(R, R_ref, rtol=1e-6, atol=0.)
-
-    for key in keys:
-        qfm.set(key, 'quad', ref[key])
-    np.testing.assert_allclose(solver.get_R(solver.get_q_nodal()), R_ref, rtol=1e-12)
-
+def test_model_output(qfm):
     qfm.add_model_output('my_model', node=True)
+
+    values = np.random.default_rng(0).random(qfm.get('p', 'quad').shape)
+    qfm.set('my_model', 'quad', values)
+    np.testing.assert_array_equal(qfm.get('my_model', 'quad'), values)
+    np.testing.assert_array_equal(qfm.collect_quad_fields()['my_model'], values)
+
+    qfm.set_field('p', 2.)
     qfm.set('my_model', 'node', qfm.get('p', 'node'))
     np.testing.assert_array_equal(qfm.get_field('my_model'), qfm.get_field('p'))
