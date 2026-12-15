@@ -409,17 +409,19 @@ def sanitize_kernel(k, base_dir=None):
 
     ``file``: Python file defining ``init_params`` and ``build_kernel`` (see
     :mod:`GaPFlow.models.kernels`), relative to ``base_dir``; without it, the built-in
-    Matern 3/2 kernel. ``options``: passed to both functions. ``warm_start``: also start
+    kernel selected by ``type`` (``matern32`` (default), ``matern52``, ``squared_exponential``),
+    with one lengthscale per input if ``ard`` (default ``True``), else one for all inputs.
+    ``options``: passed to both functions. ``warm_start``: also start
     each training from the previous hyperparameters. ``sha256`` and ``source`` are written
     to the output ``config.yml`` (checksum and original path of the copied kernel file).
     """
-    from .models.kernels import load_kernel
+    from .models.kernels import builtin_kernel_name, load_kernel
 
     if k is None:
         k = {}
     if not isinstance(k, dict):
         raise TypeError(f"'kernel' must be a mapping with 'file' and 'options', got {k!r}")
-    allowed = {'file', 'options', 'warm_start', 'sha256', 'source'}
+    allowed = {'file', 'type', 'ard', 'options', 'warm_start', 'sha256', 'source'}
     unknown = set(k) - allowed
     if unknown:
         raise ValueError(f"Unknown 'kernel' entries: {sorted(unknown)} (allowed: {sorted(allowed)})")
@@ -430,6 +432,17 @@ def sanitize_kernel(k, base_dir=None):
         out['file'] = os.path.abspath(os.path.join(base_dir or os.getcwd(), path))
         if k.get('sha256'):
             out['sha256'] = str(k['sha256'])
+    if k.get('type') is not None:
+        if out['file'] is not None:
+            raise ValueError("'kernel' takes either 'file' or 'type', not both")
+        out['type'] = builtin_kernel_name(k['type'])
+    if out['file'] is None:
+        ard = k.get('ard', True)
+        if not isinstance(ard, bool):
+            raise TypeError(f"'kernel: ard' must be true or false, got {ard!r}")
+        out['ard'] = ard
+    elif 'ard' in k:
+        raise ValueError("'kernel: ard' applies to built-in kernels only (use 'options' for kernel files)")
 
     # Fail early: the file must exist and define both functions
     load_kernel(out)
