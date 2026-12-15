@@ -120,14 +120,22 @@ class ExplicitSolver:
                                     predictor=i == 0,
                                     compute_var=one_step_before_output
                                     )
+
+            # after the pressure, which they follow in isotropic models
+            for model in (p.lateral_stress_xx, p.lateral_stress_yy):
+                model.update(residuals=p.residual_buffer,
+                             predictor=i == 0,
+                             compute_var=one_step_before_output)
+
             p.bulk_stress.update()
 
-            # fluxes and source terms
+            # fluxes (lateral normal stresses) and source terms (wall stresses)
             fX, fY = predictor_corrector(
                 p.q,
-                p.pressure.pressure,
+                p.lateral_stress_xx.stress,
                 p.bulk_stress.stress,
                 d,
+                p_yy=p.lateral_stress_yy.stress,
             )
 
             src = source(
@@ -136,6 +144,7 @@ class ExplicitSolver:
                 p.bulk_stress.stress,
                 p.wall_stress_xz.lower + p.wall_stress_yz.lower,
                 p.wall_stress_xz.upper + p.wall_stress_yz.upper,
+                **p._pressure_parts,
             )
 
             p.q[...] = p.q - dt * (fX / dx + fY / dy - src)
@@ -212,5 +221,5 @@ class ExplicitSolver:
         dA = p.grid['dx'] * p.grid['dy']
         comm = p.decomp._mpi_comm
         record = {k: comm.allreduce(float(np.sum(v)) * dA, op=MPI.SUM) for k, v in integrands.items()}
-        record["vsound"] = comm.allreduce(float(p.pressure.v_sound), op=MPI.MAX)
+        record["vsound"] = comm.allreduce(float(p.v_sound), op=MPI.MAX)
         return record

@@ -72,7 +72,8 @@ The figure contains one column per kind of data; panels and columns without data
 - Physical: mass, kinetic energy, load, friction force at the bottom and top wall, maximum sound
   velocity, recorded by both solvers.
 - Numerical: solver diagnostics (residuals, time step, Newton iterations), which differ between solvers.
-- GP models (if ``gp_zz.csv``, ``gp_xz.csv``, or ``gp_yz.csv`` are present): database size, ratio of
+- GP models (if ``gp_zz.csv``, ``gp_xz.csv``, ``gp_yz.csv``, or, for lateral normal stresses,
+  ``gp_lat.csv``, ``gp_xx.csv``, ``gp_yy.csv`` are present): database size, ratio of
   maximum variance to tolerance, normalised observation noise, and objective, with line styles
   distinguishing the models. Active learning is triggered when the variance ratio exceeds one.
 

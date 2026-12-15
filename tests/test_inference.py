@@ -22,14 +22,12 @@
 # SOFTWARE.
 #
 import jax.numpy as jnp
+import numpy as np
 from GaPFlow import Problem
 
 
-def test_predict_repredict(tmp_path):
-    # The choice of unctertainty tolerances should lead to both
-    # pressure and shear stress triggering one active learning step.
-
-    sim = f"""
+def journal_bearing(tmp_path, active_learning=True):
+    return f"""
 options:
     output: {tmp_path}
     write_freq: 100
@@ -70,14 +68,14 @@ gp:
         rtol: 0.
         obs_stddev: 2.e-2
         max_steps: 10
-        active_learning: True
+        active_learning: {active_learning}
     shear:
         fix_noise: True
         atol: .9
         rtol: 0.
         obs_stddev: 4.e-3
         max_steps: 10
-        active_learning: True
+        active_learning: {active_learning}
 db:
     # dtool_path: data/train  # defaults to options['output']/train
     init_size: 3
@@ -85,7 +83,11 @@ db:
     init_width: 0.01 # default (for density)
 """
 
-    testProblem = Problem.from_string(sim)
+
+def test_predict_repredict(tmp_path):
+    # The choice of unctertainty tolerances should lead to both
+    # pressure and shear stress triggering one active learning step.
+    testProblem = Problem.from_string(journal_bearing(tmp_path))
     testProblem._pre_run()
 
     for _ in range(3):
@@ -109,3 +111,26 @@ db:
         assert jnp.isclose(jnp.max(jnp.abs(s_var1 - s_var2)), 0.)
 
         testProblem.update()
+
+
+def test_wall_stress_normalization(tmp_path):
+    """The two walls share the output scale, but each has its own shift."""
+    problem = Problem.from_string(journal_bearing(tmp_path, active_learning=False))
+    problem._pre_run()
+
+    xz = problem.wall_stress_xz
+    lower = xz.database._Ytrain[:, 5]
+    upper = xz.database._Ytrain[:, 11]
+
+    # Sliding wall: the mean tractions of the two walls differ
+    assert not np.isclose(lower.mean(), upper.mean(), rtol=0.1)
+
+    # Standard normalization: each wall centred on its own mean, common scale
+    np.testing.assert_allclose(xz.Yshift, [lower.mean(), upper.mean()], rtol=1e-6)
+    np.testing.assert_allclose(xz.Yscale, max(lower.std(), upper.std()), rtol=1e-6)
+    np.testing.assert_allclose(xz.Ytrain.mean(axis=0), 0., atol=1e-6)
+
+    # Without information from the data, each wall reverts to its own mean
+    m = xz._denormalize_mean(jnp.zeros((2, xz.height.size)))
+    np.testing.assert_allclose(m[0], lower.mean(), rtol=1e-6)
+    np.testing.assert_allclose(m[1], upper.mean(), rtol=1e-6)

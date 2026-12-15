@@ -22,7 +22,7 @@
 # SOFTWARE.
 #
 from .base import MolecularDynamics
-from .utils import read_output_files
+from .utils import read_output_files, read_wall_outputs
 
 import os
 from random import randint
@@ -32,6 +32,7 @@ class LennardJones(MolecularDynamics):
     """Run MD simulations with LAMMPS for a pure LJ system."""
 
     name = 'lj'
+    stress_unit = 'lj'  # LAMMPS reduced units
 
     def __init__(self, params):
         """Constructor.
@@ -77,3 +78,6 @@ variable\tinput_fluxY equal {X[2]}
         X = self._X
         Y, Ye = read_output_files()
         return X, Y, Ye
+
+    def read_wall_output(self, Y, Ye):
+        return read_wall_outputs()

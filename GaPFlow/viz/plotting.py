@@ -111,9 +111,10 @@ def plot_history(file_list,
     file_list : list
         List of history.csv files
     gp_files : dict, optional
-        Dictionary with list of CSV files for each GP model (zz, xz, yz). Adds a
-        column with database size, ratio of maximum variance to tolerance, normalised
-        observation noise, and objective (line styles distinguish the models).
+        Dictionary with list of CSV files for each GP model (zz, xz, yz and
+        the lateral stresses lat, xx, yy). Adds a column with database size, ratio of
+        maximum variance to tolerance, normalised observation noise, and objective
+        (line styles distinguish the models).
     over_step : bool, optional
         Use the step number instead of time as x-axis (the default is False).
     show : bool, optional
@@ -406,8 +407,16 @@ def _plot_single_frame_1d(ax, filename, frame=-1, disc=None, color=None, label=N
     else:
         var_shear = None
 
+    # Lateral normal stress, only written for anisotropic models
+    stress_xx, var_stress_xx = None, None
+    if 'stress_xx' in data.variables.keys():
+        stress_xx = np.asarray(data.variables['stress_xx'])[frame]
+    if 'stress_xx_var' in data.variables.keys():
+        var_stress_xx = np.asarray(data.variables['stress_xx_var'])[frame]
+
     _plot_sol_from_field_1d(sol, press, lower, upper, var_press, var_shear, ax=ax,
-                            color=color, label=label)
+                            color=color, label=label,
+                            stress_xx=stress_xx, var_stress_xx=var_stress_xx)
 
 
 @mpl_style_context
@@ -423,6 +432,8 @@ def _plot_sol_from_field_1d(q,
                             ax=None,
                             color=None,
                             label=None,
+                            stress_xx=None,
+                            var_stress_xx=None,
                             ):
 
     col = 3 if energy is None else 4
@@ -467,6 +478,15 @@ def _plot_sol_from_field_1d(q,
     if var_tol_press is not None:
         ax[1, 0].plot(x, pressure[(*s,)] + 1.96 * np.sqrt(var_tol_press), '--', color=color_p)
         ax[1, 0].plot(x, pressure[(*s,)] - 1.96 * np.sqrt(var_tol_press), '--', color=color_p)
+
+    # lateral normal stress (anisotropic models), in the pressure panel
+    if stress_xx is not None:
+        color_xx = 'C3'
+        if var_stress_xx is None:
+            ax[1, 0].plot(x, stress_xx[(*s,)], color=color_xx)
+        else:
+            _plot_gp(ax[1, 0], x, stress_xx[(*s,)], var_stress_xx[(*s,)], tol=None, color=color_xx)
+        ax[1, 0].legend(ax[1, 0].get_lines()[:1] + ax[1, 0].get_lines()[-1:], ['zz (wall)', 'xx (gap)'])
 
     # shear stress
     if var_shear is None:
@@ -654,7 +674,8 @@ def _hide_unused(ax, n):
 
 
 # line styles distinguish the GP models, colors the runs
-_GP_LINESTYLES = {'zz': '-', 'xz': '--', 'yz': ':'}
+_GP_LINESTYLES = {'zz': '-', 'xz': '--', 'yz': ':',
+                  'lat': '-.', 'xx': (0, (5, 1)), 'yy': (0, (3, 1, 1, 1, 1, 1))}
 
 
 def _read_gp_history(filename, dfs, run_dirs, xcol='time'):
@@ -697,7 +718,7 @@ def _plot_gp_history(ax, gp_data, panels, xcol='time'):
     ax : array of matplotlib.axes.Axes
         Axes of the column, one per panel.
     gp_data : dict
-        For each GP model (zz, xz, yz), a list of (run index, data, x-values).
+        For each GP model (zz, xz, yz, lat, xx, yy), a list of (run index, data, x-values).
     panels : list
         Panels to plot, see :func:`_gp_panels`.
     xcol : str, optional
@@ -719,10 +740,10 @@ def _plot_gp_history(ax, gp_data, panels, xcol='time'):
         ls = _GP_LINESTYLES[key]
         for index, df, x in runs:
             # active learning is triggered when the ratio exceeds one
-            axes['var'].plot(x, df['maximum_variance'] / df['variance_tol'], ls, color=f'C{index}')
-            axes['noise'].plot(x, df['obs_stddev'], ls, color=f'C{index}')
+            axes['var'].plot(x, df['maximum_variance'] / df['variance_tol'], ls=ls, color=f'C{index}')
+            axes['noise'].plot(x, df['obs_stddev'], ls=ls, color=f'C{index}')
             if 'obj' in axes and 'objective' in df.columns:
-                axes['obj'].plot(x, df['objective'], ls, color=f'C{index}')
+                axes['obj'].plot(x, df['objective'], ls=ls, color=f'C{index}')
 
     axes['var'].axhline(1., color='k', lw=0.8)
     axes['var'].set_yscale('log')

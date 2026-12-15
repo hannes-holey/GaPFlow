@@ -43,9 +43,11 @@ def main():
 
     files = get_pipeline(name='history.csv')
 
+    # GP models by the name of their output: wall stresses and lateral normal stresses
+    # (lat: one GP for the mean of xx and yy, otherwise xx and yy)
     gp_files = {key: [os.path.join(os.path.dirname(file), f'gp_{key}.csv')
                       for file in files
                       if f'gp_{key}.csv' in os.listdir(os.path.dirname(file))]
-                for key in ['zz', 'xz', 'yz']}
+                for key in ['zz', 'xz', 'yz', 'lat', 'xx', 'yy']}
 
     plot_history(files, gp_files=gp_files, over_step=args.step)

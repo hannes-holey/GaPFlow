@@ -33,14 +33,8 @@ from datetime import datetime
 from muGrid import FileIONetCDF
 from .parallel import DomainDecomposition, MPI
 
-from typing import Type
+from typing import Self, Type
 import numpy.typing as npt
-try:
-    # Py>=3.11
-    from typing import Self
-except ImportError:
-    # Py<=3.10
-    from typing_extensions import Self
 
 from . import __version__
 from .db import Database
@@ -48,8 +42,9 @@ from .topography import Topography
 from .io import read_yaml_input, write_yaml, create_output_directory, history_to_csv
 from .analysis import compute_metrics, print_metrics, create_overview_plot
 from .utils import handle_signals, get_termination_signals, above_tolerance
-from .models import WallStress, BulkStress, Pressure, Energy, Viscosity
+from .models import WallStress, BulkStress, Pressure, LateralStress, Energy, Viscosity
 from .models import ReynoldsEpsilon, ReynoldsRhoEff
+from .models.kernels import copy_kernel_files
 from .md import Mock, LennardJones, GoldAlkane
 from .viz.plotting import _plot_height_1d_from_field, _plot_height_2d_from_field
 from .viz.plotting import _plot_sol_from_field_1d, _plot_sol_from_field_2d
@@ -188,12 +183,18 @@ class Problem:
 
         # Initialize stress and topography models
         self.has_gp_model = gp is not None
-        gpx, gpy, gpz = self._select_gp_config(gp)
+        gpx, gpy, gpz, gpxx, gpyy = self._select_gp_config(gp)
         self.pressure = Pressure(self.fc, prop, geo, data=database, gp=gpz)
+        self.lateral_stress_xx = LateralStress(self.fc, prop, geo, direction='x', data=database, gp=gpxx)
+        # yy follows the GP for the mean lateral stress, otherwise its own GP or the pressure
+        follow = self.lateral_stress_xx if gpxx is not None and gpxx['components'] == 'mean' else None
+        self.lateral_stress_yy = LateralStress(self.fc, prop, geo, direction='y', data=database, gp=gpyy,
+                                               follow=follow)
         self.bulk_stress = BulkStress(self.fc, prop, geo, data=None, gp=None)
         self.wall_stress_xz = WallStress(self.fc, prop, geo, direction='x', data=database, gp=gpx)
         self.wall_stress_yz = WallStress(self.fc, prop, geo, direction='y', data=database, gp=gpy)
-        for model in (self.pressure, self.wall_stress_xz, self.wall_stress_yz):
+        for model in (self.pressure, self.wall_stress_xz, self.wall_stress_yz,
+                      self.lateral_stress_xx, self.lateral_stress_yy):
             model.clock = lambda: self.simtime
         self.viscosity = Viscosity(self.fc, prop)
         self.reynolds_eps = ReynoldsEpsilon(prop)
@@ -239,7 +240,8 @@ class Problem:
                 full_dict[k] = v
 
             if database is not None:
-                full_dict['gp'] = gp
+                # Kernel files are copied to the output directory, config.yml refers to the copies
+                full_dict['gp'] = copy_kernel_files(gp, self.outdir)
                 full_dict['db'] = database.config
                 full_dict['md'] = database.md_config
 
@@ -260,6 +262,12 @@ class Problem:
                 self.field_names.append('wall_stress_yz_var')
             if gpz:
                 self.field_names.append('pressure_var')
+            if self.is_anisotropic:
+                self.field_names += ['stress_xx', 'stress_yy']
+            if gpxx is not None:
+                self.field_names.append('stress_xx_var')
+            if gpyy is not None:
+                self.field_names.append('stress_yy_var')
 
             self.file.register_field_collection(self.fc, field_names=self.field_names)
 
@@ -450,9 +458,40 @@ class Problem:
         return self.decomp._mpi_comm.allreduce(local_vmax, op=MPI.MAX)
 
     @property
+    def is_anisotropic(self) -> bool:
+        """True if the lateral normal stresses have their own GP models."""
+        return self.lateral_stress_xx.is_gp_model or self.lateral_stress_yy.is_gp_model
+
+    @property
+    def v_sound(self) -> np.floating:
+        """Sound speed, from the stress in the momentum flux (lateral if anisotropic)."""
+        if self.is_anisotropic:
+            return max(model.v_sound for model in (self.lateral_stress_xx, self.lateral_stress_yy)
+                       if model.is_gp_model)
+        return self.pressure.v_sound
+
+    @property
+    def _gp_models(self) -> dict:
+        """Active GP models by the name of their output."""
+        models = {'zz': self.pressure, 'xz': self.wall_stress_xz, 'yz': self.wall_stress_yz}
+        models.update({model.name: model for model in (self.lateral_stress_xx, self.lateral_stress_yy)})
+        return {name: model for name, model in models.items() if model.is_gp_model}
+
+    @property
+    def _pressure_parts(self) -> dict:
+        """Pressure parts of the stress for the source term.
+
+        Empty (viscous stresses only) if isotropic.
+        """
+        if not self.is_anisotropic:
+            return {}
+        return {'pressure': np.stack([self.lateral_stress_xx.stress, self.lateral_stress_yy.stress]),
+                'pressure_wall': self.pressure.pressure}
+
+    @property
     def dt_crit(self) -> np.floating:
         """Critical timestep determined by grid spacing and sound speed."""
-        return min(self.grid["dx"], self.grid["dy"]) / (self.v_max + self.pressure.v_sound)
+        return min(self.grid["dx"], self.grid["dy"]) / (self.v_max + self.v_sound)
 
     @property
     def cfl(self) -> np.floating:
@@ -528,11 +567,16 @@ class Problem:
         self.pressure.init()
         self.wall_stress_xz.init()
         self.wall_stress_yz.init()
+        self.lateral_stress_xx.init()
+        self.lateral_stress_yy.init()
+
+        # The lateral stresses follow the pressure in isotropic models
+        self.lateral_stress_xx.update(residuals=None)
+        self.lateral_stress_yy.update(residuals=None)
 
         if self.options['save_output']:
-            self.pressure.save_state()
-            self.wall_stress_xz.save_state()
-            self.wall_stress_yz.save_state()
+            for model in self._gp_models.values():
+                model.save_state()
 
         self.solver.pre_run(**kwargs)
 
@@ -578,30 +622,16 @@ class Problem:
             logger.info("Total walltime   : %s", str(walltime).split('.')[0])
             logger.info("(%0.2f steps/s)", speed)
 
-        if self.pressure.is_gp_model:
-            logger.info(" - GP train (zz) : %s", str(self.pressure.cumtime_train).split('.')[0])
-            logger.info(" - GP infer (zz) : %s", str(self.pressure.cumtime_infer).split('.')[0])
-        if self.wall_stress_xz.is_gp_model:
-            logger.info(" - GP train (xz) : %s", str(self.wall_stress_xz.cumtime_train).split('.')[0])
-            logger.info(" - GP infer (xz) : %s", str(self.wall_stress_xz.cumtime_infer).split('.')[0])
-        if self.wall_stress_yz.is_gp_model:
-            logger.info(" - GP train (yz) : %s", str(self.wall_stress_yz.cumtime_train).split('.')[0])
-            logger.info(" - GP infer (yz) : %s", str(self.wall_stress_yz.cumtime_infer).split('.')[0])
+        for name, model in self._gp_models.items():
+            logger.info(" - GP train (%s) : %s", name, str(model.cumtime_train).split('.')[0])
+            logger.info(" - GP infer (%s) : %s", name, str(model.cumtime_infer).split('.')[0])
 
         logger.info(33 * '=')
 
         if self.options['save_output']:
-            if self.pressure.is_gp_model:
-                with open(os.path.join(self.outdir, 'gp_zz.txt'), 'w') as f:
-                    print(self.pressure.gp, file=f)
-
-            if self.wall_stress_xz.is_gp_model:
-                with open(os.path.join(self.outdir, 'gp_xz.txt'), 'w') as f:
-                    print(self.wall_stress_xz.gp, file=f)
-
-            if self.wall_stress_yz.is_gp_model:
-                with open(os.path.join(self.outdir, 'gp_yz.txt'), 'w') as f:
-                    print(self.wall_stress_yz.gp, file=f)
+            for name, model in self._gp_models.items():
+                with open(os.path.join(self.outdir, f'gp_{name}.txt'), 'w') as f:
+                    print(model.gp, file=f)
 
     # ---------------------------
     # Callbacks
@@ -795,6 +825,8 @@ class Problem:
         self.pressure.update(self.residual_buffer, predictor=False, compute_var=True)
         self.wall_stress_xz.update(self.residual_buffer, predictor=False, compute_var=True)
         self.wall_stress_yz.update(self.residual_buffer, predictor=False, compute_var=True)
+        self.lateral_stress_xx.update(self.residual_buffer, predictor=False, compute_var=True)
+        self.lateral_stress_yy.update(self.residual_buffer, predictor=False, compute_var=True)
         self.bulk_stress.update()
 
         logger.info('Writing previous step and aborting simulation.')
@@ -819,17 +851,9 @@ class Problem:
             self.file.append_frame().write()
             self.file.close()
 
-            if self.pressure.is_gp_model:
-                self.pressure.save_state()
-                history_to_csv(os.path.join(self.outdir, 'gp_zz.csv'), self.pressure.history)
-
-            if self.wall_stress_xz.is_gp_model:
-                self.wall_stress_xz.save_state()
-                history_to_csv(os.path.join(self.outdir, 'gp_xz.csv'), self.wall_stress_xz.history)
-
-            if self.wall_stress_yz.is_gp_model:
-                self.wall_stress_yz.save_state()
-                history_to_csv(os.path.join(self.outdir, 'gp_yz.csv'), self.wall_stress_yz.history)
+            for name, model in self._gp_models.items():
+                model.save_state()
+                history_to_csv(os.path.join(self.outdir, f'gp_{name}.csv'), model.history)
 
         gap_moves = (self.prop['elastic']['enabled']
                      or self.topo.force_balance
@@ -888,19 +912,24 @@ class Problem:
                 gpz = gp.get('press')
                 gpx = gp.get('shear')
                 gpy = None
+                gpxx = gp.get('lateral')
+                gpyy = None
             elif self.grid['dim'] == 2:
                 gpz = gp.get('press')
                 gpx = gp.get('shear')
                 gpy = gp.get('shear')
+                gpxx = gp.get('lateral')
+                separate = gpxx is not None and gpxx['components'] == 'separate'
+                gpyy = deepcopy(gpxx) if separate else None
 
             # Inject top-level derived_features into each model sub-dict.
-            for sub in [gpx, gpy, gpz]:
+            for sub in [gpx, gpy, gpz, gpxx, gpyy]:
                 if sub is not None:
                     sub['derived_features'] = derived
         else:
-            gpx, gpy, gpz = None, None, None
+            gpx, gpy, gpz, gpxx, gpyy = None, None, None, None, None
 
-        return gpx, gpy, gpz
+        return gpx, gpy, gpz, gpxx, gpyy
 
     def _initialize(self, rho_init: float, U_bot: float, V_bot: float,
                     U_top: float = 0.0, V_top: float = 0.0) -> None:
@@ -950,7 +979,13 @@ class Problem:
                                     energy=[self.energy.energy, self.energy.temperature]
                                     if self.bEnergy
                                     else None,
-                                    ax=ax)
+                                    ax=ax,
+                                    stress_xx=self.lateral_stress_xx.stress
+                                    if self.is_anisotropic
+                                    else None,
+                                    var_stress_xx=self.lateral_stress_xx.variance
+                                    if self.lateral_stress_xx.is_gp_model
+                                    else None)
 
         elif self.grid['dim'] == 2:
             if ax is not None and ax.shape != (3, 3):

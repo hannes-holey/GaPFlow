@@ -25,7 +25,7 @@
 import os
 
 from GaPFlow import Problem
-from GaPFlow.viz.plotting import _plot_height_1d, _plot_height_2d, _plot_multiple_frames_1d, plot_frame
+from GaPFlow.viz.plotting import _plot_height_1d, _plot_height_2d, _plot_multiple_frames_1d, plot_frame, plot_history
 
 
 def test_plot_1d(tmp_path):
@@ -151,3 +151,30 @@ properties:
     # Just check that plotting does not raise any error
     fname = os.path.join(myProblem.outdir, 'sol.nc')
     plot_frame([fname, ], dim=2, show=False)
+
+
+def test_plot_history_lateral(tmp_path):
+    """Lateral stress GPs are plotted into the GP column, models without files are skipped."""
+    import matplotlib.pyplot as plt
+
+    history = tmp_path / 'history.csv'
+    history.write_text('step,time,ekin,residual,vsound\n0,0,1,1,1\n10,1,2,0.1,1\n')
+
+    gp_files = {key: [] for key in ('zz', 'xz', 'yz', 'lat', 'xx', 'yy')}
+    for key in ('zz', 'xz', 'lat', 'xx', 'yy'):
+        f = tmp_path / f'gp_{key}.csv'
+        f.write_text('step,time,database_size,maximum_variance,variance_tol,obs_stddev,objective\n'
+                     '0,0,5,1,2,0.1,3\n10,1,6,0.5,2,0.1,2\n')
+        gp_files[key] = [str(f)]
+
+    plot_history([str(history)], gp_files, show=False)
+
+    fig = plt.gcf()
+    titles = [ax.get_title() for ax in fig.axes if ax.get_title()]
+    assert titles == ['Physical', 'Numerical', 'GP models']
+
+    # One line per GP model with data, and the threshold
+    var, = [ax for ax in fig.axes if ax.get_ylabel() == 'Max. variance / tol.']
+    assert [t.get_text() for t in var.get_legend().get_texts()] == ['zz', 'xz', 'lat', 'xx', 'yy']
+    assert len(var.get_lines()) == 5 + 1
+    plt.close(fig)
