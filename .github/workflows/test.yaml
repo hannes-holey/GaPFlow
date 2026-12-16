@@ -10,6 +10,25 @@ on:
     branches: [ main ]
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout source
+      uses: actions/checkout@v7
+
+    - name: Set up Python
+      uses: actions/setup-python@v7
+      with:
+        python-version: '3.13'
+
+    - name: Lint with flake8
+      # Settings from setup.cfg; errors are shown as annotations at the affected lines.
+      # 'shell: bash' runs with pipefail, so flake8 errors fail the job despite the pipe.
+      shell: bash
+      run: |
+        python3 -m pip install flake8==7.4.1
+        flake8 . --format='::error file=%(path)s,line=%(row)d,col=%(col)d::%(code)s %(text)s' | sed 's|file=\./|file=|'
+
   test:
     runs-on: ubuntu-latest
     strategy:
