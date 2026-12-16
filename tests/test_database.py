@@ -97,16 +97,21 @@ def _run_jobs(training_path, *args):
     subprocess.run(['bash', os.path.join(training_path, 'run_md.sh'), *args], check=True, env=env)
 
 
+def _finish(data_dir):
+    """Mark a prepared run as finished (as a LAMMPS run would)."""
+    with open(os.path.join(data_dir, 'log.lammps'), 'w') as f:
+        f.write('Total wall time: 0:00:01\n')
+
+
 def _job_list(training_path):
     with open(os.path.join(training_path, 'md_runs.txt')) as f:
         return [line.rstrip('\n').split('\t') for line in f]
 
 
-def test_parallel_initialization(tmp_path):
-
+def _parallel_database(tmp_path, init_size=4):
     training_path = str(tmp_path / 'train')
     os.makedirs(training_path)
-    db_config = sanitize_db({'init_size': 4,
+    db_config = sanitize_db({'init_size': init_size,
                              'init_method': 'lhc',
                              'dtool_path': training_path,
                              'parallel': True})
@@ -115,6 +120,12 @@ def test_parallel_initialization(tmp_path):
     gp = {'press_gp': False, 'shear_gp': False}
 
     md = SeparateMock(prop, geo, gp)
+    return md, db_config, training_path
+
+
+def test_parallel_initialization(tmp_path):
+
+    md, db_config, training_path = _parallel_database(tmp_path)
     Xtest = np.random.uniform(size=(100, 9))
 
     # First call: prepare all runs and stop
@@ -130,11 +141,9 @@ def test_parallel_initialization(tmp_path):
     # Prepared runs are not part of the database
     assert Database(md, db_config, num_extra_features=1).size == 0
 
-    # Run two of them, the others are still pending (and not prepared again)
-    _run_jobs(training_path, '1')
-    _run_jobs(training_path, '3')
-    with open(os.path.join(jobs[0][1], 'args.txt')) as f:
-        assert f.read().split() == ['-n', '2', sys.executable, '-m', 'GaPFlow.md.runner', 'in.run']
+    # Finish two of them, the others are still pending (and not prepared again)
+    _finish(jobs[0][1])
+    _finish(jobs[2][1])
 
     db = Database(md, db_config, num_extra_features=1)
     with pytest.raises(PendingMDRuns, match='2 MD run'):
@@ -142,8 +151,9 @@ def test_parallel_initialization(tmp_path):
     assert db.size == 2
     assert [data for _, data, _ in _job_list(training_path)] == [jobs[1][1], jobs[3][1]]
 
-    # Run the rest
-    _run_jobs(training_path)
+    # Finish the rest
+    _finish(jobs[1][1])
+    _finish(jobs[3][1])
     db = Database(md, db_config, num_extra_features=1)
     db.initialize(Xtest)
     assert db.size == 4
@@ -153,6 +163,29 @@ def test_parallel_initialization(tmp_path):
         np.testing.assert_allclose(X[:9], Xt[:9])
 
     assert Database(md, db_config, num_extra_features=1).size == 4
+
+
+@pytest.mark.skipif(sys.platform == 'win32', reason='The job script needs bash')
+def test_parallel_job_script(tmp_path):
+
+    md, db_config, training_path = _parallel_database(tmp_path, init_size=3)
+    with pytest.raises(PendingMDRuns):
+        Database(md, db_config, num_extra_features=1).initialize(np.random.uniform(size=(100, 9)))
+    jobs = _job_list(training_path)
+
+    # A single run, with the core count from md_runs.txt and the Python that prepared it
+    _run_jobs(training_path, '2')
+    with open(os.path.join(jobs[1][1], 'args.txt')) as f:
+        assert f.read().split() == ['-n', '2', sys.executable, '-m', 'GaPFlow.md.runner', 'in.run']
+    assert [os.path.exists(os.path.join(data, 'log.lammps')) for _, data, _ in jobs] == [False, True, False]
+
+    # All runs
+    _run_jobs(training_path)
+    assert all(os.path.exists(os.path.join(data, 'log.lammps')) for _, data, _ in jobs)
+
+    db = Database(md, db_config, num_extra_features=1)
+    db.initialize(np.random.uniform(size=(100, 9)))
+    assert db.size == 3
 
 
 def test_parallel_config():
