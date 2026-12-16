@@ -33,5 +33,5 @@ except PackageNotFoundError:
     pass
 
 
-from .db import Database  # noqa: F401, E402
+from .db import Database, PendingMDRuns  # noqa: F401, E402
 from .problem import Problem  # noqa: F401, E402

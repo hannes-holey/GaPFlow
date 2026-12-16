@@ -38,13 +38,21 @@ from GaPFlow.md._lammps import new_lammps  # noqa: E402
 
 
 def main():
+    """Run a LAMMPS input file with the LAMMPS module of GaPFlow.
 
-    comm = MPI.Comm.Get_parent()
+    Called by the processes spawned in :func:`run_parallel`, or directly
+    to run prepared MD simulations as separate jobs, e.g.
+    ``mpirun -n 4 python -m GaPFlow.md.runner in.run`` (in the data directory of the dataset).
+    """
+
+    comm = MPI.Comm.Get_parent() if PARALLEL else None
+    spawned = comm is not None and comm != MPI.COMM_NULL
 
     run_serial(sys.argv[1])
 
-    comm.Barrier()
-    comm.Free()
+    if spawned:
+        comm.Barrier()
+        comm.Free()
 
 
 def run_parallel(fname, nworker):
