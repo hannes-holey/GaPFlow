@@ -21,10 +21,15 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 #
+import os
+import sys
+import subprocess
+
 import pytest
 import numpy as np
 
-from GaPFlow import Database
+from GaPFlow import Database, PendingMDRuns
+from GaPFlow.io import sanitize_db
 from GaPFlow.md import Mock
 
 
@@ -67,3 +72,168 @@ def test_addition(tmp_path, method):
     # np.testing.assert_almost_equal(Xtrain, new_db._Xtrain)
     # np.testing.assert_almost_equal(Ytrain, new_db._Ytrain)
     # np.testing.assert_almost_equal(Ytrain_err, new_db._Ytrain_err)
+
+
+class SeparateMock(Mock):
+    """Mock MD whose runs are prepared to run as separate jobs (like LAMMPS runs)."""
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.is_mock = False
+        self.main_file = 'in.run'
+        self.num_worker = 2
+
+
+def _run_jobs(training_path, *args):
+    """Run the generated job script, with an mpirun that only writes a finished LAMMPS log."""
+    bindir = os.path.join(training_path, '..', 'bin')
+    os.makedirs(bindir, exist_ok=True)
+    fake = os.path.join(bindir, 'mpirun')
+    with open(fake, 'w') as f:
+        f.write('#!/bin/bash\nprintf "%s " "$@" > args.txt\necho "Total wall time: 0:00:01" > log.lammps\n')
+    os.chmod(fake, 0o755)
+
+    env = dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}")
+    subprocess.run(['bash', os.path.join(training_path, 'run_md.sh'), *args], check=True, env=env)
+
+
+def _job_list(training_path):
+    with open(os.path.join(training_path, 'md_runs.txt')) as f:
+        return [line.rstrip('\n').split('\t') for line in f]
+
+
+def test_parallel_initialization(tmp_path):
+
+    training_path = str(tmp_path / 'train')
+    os.makedirs(training_path)
+    db_config = sanitize_db({'init_size': 4,
+                             'init_method': 'lhc',
+                             'dtool_path': training_path,
+                             'parallel': True})
+    geo = {'U': 1., 'V': 0.}
+    prop = {'shear': 1., 'bulk': 0., 'EOS': 'PL'}
+    gp = {'press_gp': False, 'shear_gp': False}
+
+    md = SeparateMock(prop, geo, gp)
+    Xtest = np.random.uniform(size=(100, 9))
+
+    # First call: prepare all runs and stop
+    db = Database(md, db_config, num_extra_features=1)
+    with pytest.raises(PendingMDRuns, match='4 MD run'):
+        db.initialize(Xtest)
+    assert db.size == 0
+
+    jobs = _job_list(training_path)
+    assert len(jobs) == 4
+    assert all(ncpu == '2' and infile == 'in.run' and os.path.isdir(data) for ncpu, data, infile in jobs)
+
+    # Prepared runs are not part of the database
+    assert Database(md, db_config, num_extra_features=1).size == 0
+
+    # Run two of them, the others are still pending (and not prepared again)
+    _run_jobs(training_path, '1')
+    _run_jobs(training_path, '3')
+    with open(os.path.join(jobs[0][1], 'args.txt')) as f:
+        assert f.read().split() == ['-n', '2', sys.executable, '-m', 'GaPFlow.md.runner', 'in.run']
+
+    db = Database(md, db_config, num_extra_features=1)
+    with pytest.raises(PendingMDRuns, match='2 MD run'):
+        db.initialize(Xtest)
+    assert db.size == 2
+    assert [data for _, data, _ in _job_list(training_path)] == [jobs[1][1], jobs[3][1]]
+
+    # Run the rest
+    _run_jobs(training_path)
+    db = Database(md, db_config, num_extra_features=1)
+    db.initialize(Xtest)
+    assert db.size == 4
+
+    # The target inputs of the finished runs are the prepared ones
+    for X, Xt in zip(db.Xtrain, db.Xtrain_target):
+        np.testing.assert_allclose(X[:9], Xt[:9])
+
+    assert Database(md, db_config, num_extra_features=1).size == 4
+
+
+def test_parallel_config():
+
+    with pytest.raises(ValueError, match='dtool_path'):
+        sanitize_db({'parallel': True})
+
+    with pytest.raises(TypeError, match='true or false'):
+        sanitize_db({'parallel': 'yes', 'dtool_path': '/tmp/x'})
+
+    assert sanitize_db({})['parallel'] is False
+
+
+def test_parallel_ignored_for_mock(tmp_path):
+
+    db_config = sanitize_db({'init_size': 3, 'dtool_path': str(tmp_path), 'parallel': True})
+    md = Mock({'shear': 1., 'bulk': 0., 'EOS': 'PL'}, {'U': 1., 'V': 0.}, {'press_gp': False, 'shear_gp': False})
+
+    db = Database(md, db_config, num_extra_features=1)
+    db.initialize(np.random.uniform(size=(100, 9)))
+    assert db.size == 3
+
+
+@pytest.mark.parametrize('use_tstamp', [False, True])
+def test_parallel_removes_output(tmp_path, monkeypatch, use_tstamp):
+    """A start that stops for prepared MD runs removes its output directory, so it can start again."""
+    import GaPFlow.problem
+    from GaPFlow import Problem
+    from test_inference import journal_bearing
+
+    monkeypatch.setattr(GaPFlow.problem, 'Mock', SeparateMock)
+
+    training_path = tmp_path / 'train'
+    training_path.mkdir()
+    yml = journal_bearing(tmp_path / 'out')
+    yml = yml.replace('use_tstamp: False', f'use_tstamp: {use_tstamp}')
+    yml = yml.replace('    init_size: 3\n', f'    init_size: 3\n    parallel: true\n    dtool_path: {training_path}\n')
+
+    for start in range(2):
+        problem = Problem.from_string(yml)
+        with pytest.raises(PendingMDRuns, match='3 MD run'):
+            problem.run()
+        assert problem.outdir is None
+        assert [p.name for p in tmp_path.iterdir()] == ['train']
+        assert len(_job_list(str(training_path))) == 3
+
+
+def test_parallel_keeps_existing_output_directory(tmp_path, monkeypatch):
+    """An output directory that existed (empty) before is emptied, not removed."""
+    import GaPFlow.problem
+    from GaPFlow import Problem
+    from test_inference import journal_bearing
+
+    monkeypatch.setattr(GaPFlow.problem, 'Mock', SeparateMock)
+
+    (tmp_path / 'train').mkdir()
+    (tmp_path / 'out').mkdir()
+    yml = journal_bearing(tmp_path / 'out').replace(
+        '    init_size: 3\n', f"    init_size: 3\n    parallel: true\n    dtool_path: {tmp_path / 'train'}\n")
+
+    with pytest.raises(PendingMDRuns):
+        Problem.from_string(yml).run()
+    assert os.listdir(tmp_path / 'out') == []
+
+
+def test_parallel_keeps_output_with_training_data(tmp_path, monkeypatch):
+    """The output directory is not removed if it contains the training data."""
+    import GaPFlow.problem
+    from GaPFlow import Problem
+    from test_inference import journal_bearing
+
+    monkeypatch.setattr(GaPFlow.problem, 'Mock', SeparateMock)
+
+    (tmp_path / 'train').mkdir()
+    yml = journal_bearing(tmp_path / 'out').replace(
+        '    init_size: 3\n', f"    init_size: 3\n    parallel: true\n    dtool_path: {tmp_path / 'train'}\n")
+
+    problem = Problem.from_string(yml)
+    problem._database.set_training_path(os.path.join(problem.outdir, 'train'))
+    with pytest.raises(PendingMDRuns):
+        problem.run()
+
+    assert problem.outdir is not None
+    assert len(_job_list(os.path.join(problem.outdir, 'train'))) == 3

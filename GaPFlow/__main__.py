@@ -21,7 +21,10 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 #
-from GaPFlow import Problem
+import sys
+
+from GaPFlow import Problem, PendingMDRuns
+from GaPFlow.logging import get_logger
 from argparse import ArgumentParser
 
 
@@ -45,4 +48,9 @@ if __name__ == "__main__":
     problem = Problem.from_yaml(args.filename)
 
     # Run
-    problem.run()
+    try:
+        problem.run()
+    except PendingMDRuns as err:
+        # MD runs of the initial database are prepared to be run as separate jobs (db.parallel)
+        get_logger("gapflow.md").info(str(err))
+        sys.exit(0)
