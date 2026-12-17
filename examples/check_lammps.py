@@ -1,6 +1,6 @@
-from GaPFlow.md._lammps import lammps
+from GaPFlow.md._lammps import new_lammps
 
-lmp = lammps.lammps(name='mpi', cmdargs=['-log', 'none', "-screen", 'none'])
+lmp = new_lammps(cmdargs=['-log', 'none', "-screen", 'none'])
 print('LAMMPS Version: ', lmp.version())
 print('OS:', lmp.get_os_info())
 print('MPI: ', lmp.has_mpi_support)
