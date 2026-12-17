@@ -26,6 +26,7 @@ the implicit solver.
 
 Everything is set when the `Problem` is created and can be changed afterwards through `problem.fem_solver`.
 """
+from dataclasses import dataclass
 from typing import Callable, List, Optional, TYPE_CHECKING
 
 import numpy as np
@@ -212,30 +213,38 @@ def _gp_models(problem: "Problem") -> list:
     return [model for model in (problem.pressure, problem.wall_stress_xz, problem.wall_stress_yz) if model.is_gp_model]
 
 
+@dataclass(frozen=True)
+class GPUpdate:
+    """Callback 'step_start': training and active learning of the GP models of a problem on the solution of the previous
+    time step. The models capture the state of the GPs, so all of them are recompiled after a training.
+
+    Added automatically if there is a GP model.
+    """
+    problem: "Problem"
+
+    def __call__(self, ctx: "CallbackContext") -> None:
+        retrained = False
+        for model in _gp_models(self.problem):
+            gp_before = model.gp
+            model.update(residuals=self.problem.residual_buffer, predictor=True)
+            if model.gp is not gp_before:
+                model.build_grad()
+                retrained = True
+        if retrained:
+            models = self.problem.fem_solver.models
+            for key in models.models:
+                models.recompile_custom_function(key)
+
+
 def add_callbacks(problem: "Problem") -> None:
     """Start value for `rho_prev`, and training of the GP models once per time step."""
     def start_density(ctx: "CallbackContext") -> None:
         if 'rho_prev' in ctx.fields.nodal_fields:
             ctx.fields.set_field('rho_prev', problem.prop['rho_init'])
 
-    def update_gp_models(ctx: "CallbackContext") -> None:
-        """Training and active learning on the solution of the previous time step. The models capture the state of the
-        GPs, so they are recompiled afterwards."""
-        retrained = False
-        for model in _gp_models(problem):
-            gp_before = model.gp
-            model.update(residuals=problem.residual_buffer, predictor=True)
-            if model.gp is not gp_before:
-                model.build_grad()
-                retrained = True
-        if retrained:
-            for key in models.models:
-                models.recompile_custom_function(key)
-
-    models = problem.fem_solver.models
     problem.fem_solver.add_callback(start_density, 'pre_run', name='start density')
     if _gp_models(problem):
-        problem.fem_solver.add_callback(update_gp_models, 'step_start', name='GP update')
+        problem.fem_solver.add_callback(GPUpdate(problem), 'step_start')
 
 
 # -----------------------------------------------------------------------------
@@ -277,14 +286,14 @@ def add_models(problem: "Problem") -> None:
     """Set the models that follow from the input. Called again after a change of the input, then models that the user
     has replaced are kept."""
     models = problem.fem_solver.models
-    rho, rho_of = _density(problem)
+    rho = _density(problem)
     standard = {'p_zz': (lambda p: p, {}), 'h': _gap_height(problem), 'rho': (rho, {}), **_viscosity(problem)}
     equations = problem.fem_config['equations']
     if equations['generalized_reynolds']:
-        standard |= {'rho_eff': (rho, {}), **_epsilon(problem)}
+        standard |= {'rho_eff': (rho, {}), **_epsilon(problem, rho)}
     if not equations['reynolds']:
-        standard |= _wall_stress(problem, rho_of)
-    standard |= _stabilization(problem, rho_of)
+        standard |= _wall_stress(problem, rho)
+    standard |= _stabilization(problem, rho)
 
     set_before = getattr(problem, '_standard_models', {})
     for key, (fn, options) in standard.items():
@@ -306,17 +315,10 @@ def _gap_height(problem: "Problem") -> tuple:
             {'pointwise': False, 'relaxation_factor': elastic['alpha_underrelax']})
 
 
-def _density(problem: "Problem") -> tuple:
-    """Model `rho`, and the same function with the arguments (p, h, rho_prev) for use inside other models."""
+def _density(problem: "Problem"):
     if problem.pressure.is_gp_model:
-        rho = lib.make_rho_invert(_p_of_rho(problem))
-        return rho, rho
-    rho = lib.make_rho(problem.prop)
-    return rho, lambda p, h, rho_prev: rho(p)
-
-
-def _p_of_rho(problem: "Problem"):
-    return lambda rho, h: problem.pressure.f_point(rho, h)
+        return lib.make_rho_invert(lambda rho, h: problem.pressure.f_point(rho, h))
+    return lib.make_rho(problem.prop)
 
 
 def _relaxation(problem: "Problem") -> dict:
@@ -335,35 +337,27 @@ def _viscosity(problem: "Problem") -> dict:
     return {'eta': (lib.make_eta(problem.prop), options)}
 
 
-def _epsilon(problem: "Problem") -> dict:
-    if problem.pressure.is_gp_model:
-        epsilon = lib.make_epsilon_invert(problem.prop, _p_of_rho(problem))
-    else:
-        epsilon = lib.make_epsilon(problem.prop)
-    return {'epsilon': (epsilon, _relaxation(problem))}
+def _epsilon(problem: "Problem", rho) -> dict:
+    return {'epsilon': (lib.make_epsilon(problem.prop, rho), _relaxation(problem))}
 
 
-def _wall_stress(problem: "Problem", rho_of) -> dict:
-    """`delta_tau_xz`, `tau_xz_bot` and the same for yz: analytic or GP."""
+def _wall_stress(problem: "Problem", rho) -> dict:
+    """`delta_tau_xz`, `tau_xz_bot`, `tau_xz_top` and the same for yz: analytic or GP."""
     standard = {}
-    for d, stress, analytic, gp in (
-            ('xz', problem.wall_stress_xz, lib.make_wall_stress_xz, lib.make_wall_stress_xz_gp),
-            ('yz', problem.wall_stress_yz, lib.make_wall_stress_yz, lib.make_wall_stress_yz_gp)):
-        f_walls = lambda *args, stress=stress: stress.f_walls(*args)
-        options = {}
-        fixed = {} if problem.fem_config['equations']['cavitation'] else {'theta': 0.0}
-        if stress.is_gp_model:
-            walls = gp(f_walls, rho_of)
-            fixed = {}
-        else:
-            walls = analytic(problem.prop, rho_of)
-            options = _relaxation(problem)
-        standard[f'delta_tau_{d}'] = (lib.compose(walls, lambda bot_top: bot_top[1] - bot_top[0], **fixed), options)
-        standard[f'tau_{d}_bot'] = (lib.compose(walls, lambda bot_top: bot_top[0], **fixed), {})
+    for d, stress in (('xz', problem.wall_stress_xz), ('yz', problem.wall_stress_yz)):
+        for key in (f'delta_tau_{d}', f'tau_{d}_bot', f'tau_{d}_top'):
+            if stress.is_gp_model:
+                fn, options = getattr(lib, f'make_{key}_gp')(stress, rho), {}
+            else:
+                fn = getattr(lib, f'make_{key}')(problem.prop, rho)
+                if not problem.fem_config['equations']['cavitation']:
+                    fn = lib.fix_args(fn, theta=0.0)
+                options = _relaxation(problem) if key == f'delta_tau_{d}' else {}
+            standard[key] = (fn, options)
     return standard
 
 
-def _stabilization(problem: "Problem", rho_of) -> dict:
+def _stabilization(problem: "Problem", rho) -> dict:
     stab = problem.fem_config['stabilization']
     equations = problem.fem_config['equations']
     dx, dy = problem.grid['dx'], problem.grid['dy']
@@ -386,6 +380,6 @@ def _stabilization(problem: "Problem", rho_of) -> dict:
                 'tau_a_x': lib.make_tau_a_x(rho_l, alpha, h_elem), 'tau_a_y': lib.make_tau_a_y(rho_l, alpha, h_elem)}
 
     if equations['cavitation'] and stab['fc'] and not equations['reynolds']:
-        fns['fc_tau'] = lib.make_fc_tau(rho_of, stab['fc_beta'], h_elem)
+        fns['fc_tau'] = lib.make_fc_tau(rho, stab['fc_beta'], h_elem)
 
     return {key: (fn, {'differentiate': False}) for key, fn in fns.items()}

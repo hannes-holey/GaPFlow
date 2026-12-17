@@ -21,46 +21,102 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 #
-"""Wall shear stresses, all functions return (bottom, top).
+"""Wall shear stresses: `tau_xz_bot`, `tau_xz_top`, `delta_tau_xz` = top - bottom, and the same for yz.
 
-The models `delta_tau_xz` = top - bottom and `tau_xz_bot` are built from them with `compose`.
-`rho_of(p, h, rho_prev)` is the density from any EoS, `f_walls` the point function of a GP.
+`rho` and `eta` are functions as set for these models, with any fields as arguments. By default `eta` is taken from
+`prop`. `gp` is a `WallStress` with the point functions `f_bot`, `f_top`.
 """
-from typing import Callable
+from typing import TYPE_CHECKING, Callable, Optional
 
 import jax.numpy as jnp
 
-from .viscosity import eta_inside
+from .arguments import insert_functions
+from .viscosity import make_eta_inside
 from ....models.viscous import stress_bottom_xz, stress_bottom_yz, stress_top_xz, stress_top_yz
 
-
-def make_wall_stress_xz(prop: dict, rho_of: Callable) -> Callable:
-    def wall_stress_xz(p, d_dx_p, d_dy_p, h, theta, jx, U_bot, V_bot, U_top, V_top, Ls, rho_prev):
-        rho = rho_of(p, h, rho_prev)
-        eta = eta_inside(prop, p, d_dx_p, d_dy_p, h, U_bot, V_bot, U_top, V_top) * (1.0 - theta)
-        q = jnp.array([rho * (1.0 - theta), jx, 0.0])
-        args = (q, jnp.array([h, 0.0]), U_bot, V_bot, U_top, V_top, eta, prop['bulk'], 0.0, Ls)
-        return stress_bottom_xz(*args), stress_top_xz(*args)
-    return wall_stress_xz
+if TYPE_CHECKING:
+    from ....models.stress import WallStress
 
 
-def make_wall_stress_xz_gp(f_walls: Callable, rho_of: Callable) -> Callable:
-    def wall_stress_xz(p, h, jx, rho_prev):
-        return f_walls(rho_of(p, h, rho_prev), jx, h)
-    return wall_stress_xz
+def _stress_args(prop, rho, eta, h, theta, jx, jy, U_bot, V_bot, U_top, V_top, Ls) -> tuple:
+    """Arguments of `stress_bottom_*` and `stress_top_*`."""
+    q = jnp.array([rho * (1.0 - theta), jx, jy])
+    return q, jnp.array([h, 0.0]), U_bot, V_bot, U_top, V_top, eta * (1.0 - theta), prop['bulk'], 0.0, Ls
 
 
-def make_wall_stress_yz(prop: dict, rho_of: Callable) -> Callable:
-    def wall_stress_yz(p, d_dx_p, d_dy_p, h, theta, jy, U_bot, V_bot, U_top, V_top, Ls, rho_prev):
-        rho = rho_of(p, h, rho_prev)
-        eta = eta_inside(prop, p, d_dx_p, d_dy_p, h, U_bot, V_bot, U_top, V_top) * (1.0 - theta)
-        q = jnp.array([rho * (1.0 - theta), 0.0, jy])
-        args = (q, jnp.array([h, 0.0]), U_bot, V_bot, U_top, V_top, eta, prop['bulk'], 0.0, Ls)
-        return stress_bottom_yz(*args), stress_top_yz(*args)
-    return wall_stress_yz
+def make_tau_xz_bot(prop: dict, rho: Callable, eta: Optional[Callable] = None) -> Callable:
+    def tau_xz_bot(rho, eta, h, theta, jx, U_bot, V_bot, U_top, V_top, Ls):
+        args = _stress_args(prop, rho, eta, h, theta, jx, 0.0, U_bot, V_bot, U_top, V_top, Ls)
+        return stress_bottom_xz(*args)
+    return insert_functions(tau_xz_bot, rho=rho, eta=eta or make_eta_inside(prop))
 
 
-def make_wall_stress_yz_gp(f_walls: Callable, rho_of: Callable) -> Callable:
-    def wall_stress_yz(p, h, jy, rho_prev):
-        return f_walls(rho_of(p, h, rho_prev), jy, h)
-    return wall_stress_yz
+def make_tau_xz_top(prop: dict, rho: Callable, eta: Optional[Callable] = None) -> Callable:
+    def tau_xz_top(rho, eta, h, theta, jx, U_bot, V_bot, U_top, V_top, Ls):
+        args = _stress_args(prop, rho, eta, h, theta, jx, 0.0, U_bot, V_bot, U_top, V_top, Ls)
+        return stress_top_xz(*args)
+    return insert_functions(tau_xz_top, rho=rho, eta=eta or make_eta_inside(prop))
+
+
+def make_delta_tau_xz(prop: dict, rho: Callable, eta: Optional[Callable] = None) -> Callable:
+    def delta_tau_xz(rho, eta, h, theta, jx, U_bot, V_bot, U_top, V_top, Ls):
+        args = _stress_args(prop, rho, eta, h, theta, jx, 0.0, U_bot, V_bot, U_top, V_top, Ls)
+        return stress_top_xz(*args) - stress_bottom_xz(*args)
+    return insert_functions(delta_tau_xz, rho=rho, eta=eta or make_eta_inside(prop))
+
+
+def make_tau_yz_bot(prop: dict, rho: Callable, eta: Optional[Callable] = None) -> Callable:
+    def tau_yz_bot(rho, eta, h, theta, jy, U_bot, V_bot, U_top, V_top, Ls):
+        args = _stress_args(prop, rho, eta, h, theta, 0.0, jy, U_bot, V_bot, U_top, V_top, Ls)
+        return stress_bottom_yz(*args)
+    return insert_functions(tau_yz_bot, rho=rho, eta=eta or make_eta_inside(prop))
+
+
+def make_tau_yz_top(prop: dict, rho: Callable, eta: Optional[Callable] = None) -> Callable:
+    def tau_yz_top(rho, eta, h, theta, jy, U_bot, V_bot, U_top, V_top, Ls):
+        args = _stress_args(prop, rho, eta, h, theta, 0.0, jy, U_bot, V_bot, U_top, V_top, Ls)
+        return stress_top_yz(*args)
+    return insert_functions(tau_yz_top, rho=rho, eta=eta or make_eta_inside(prop))
+
+
+def make_delta_tau_yz(prop: dict, rho: Callable, eta: Optional[Callable] = None) -> Callable:
+    def delta_tau_yz(rho, eta, h, theta, jy, U_bot, V_bot, U_top, V_top, Ls):
+        args = _stress_args(prop, rho, eta, h, theta, 0.0, jy, U_bot, V_bot, U_top, V_top, Ls)
+        return stress_top_yz(*args) - stress_bottom_yz(*args)
+    return insert_functions(delta_tau_yz, rho=rho, eta=eta or make_eta_inside(prop))
+
+
+def make_tau_xz_bot_gp(gp: "WallStress", rho: Callable) -> Callable:
+    def tau_xz_bot(rho, h, jx):
+        return gp.f_bot(rho, jx, h)
+    return insert_functions(tau_xz_bot, rho=rho)
+
+
+def make_tau_xz_top_gp(gp: "WallStress", rho: Callable) -> Callable:
+    def tau_xz_top(rho, h, jx):
+        return gp.f_top(rho, jx, h)
+    return insert_functions(tau_xz_top, rho=rho)
+
+
+def make_delta_tau_xz_gp(gp: "WallStress", rho: Callable) -> Callable:
+    def delta_tau_xz(rho, h, jx):
+        return gp.f_top(rho, jx, h) - gp.f_bot(rho, jx, h)
+    return insert_functions(delta_tau_xz, rho=rho)
+
+
+def make_tau_yz_bot_gp(gp: "WallStress", rho: Callable) -> Callable:
+    def tau_yz_bot(rho, h, jy):
+        return gp.f_bot(rho, jy, h)
+    return insert_functions(tau_yz_bot, rho=rho)
+
+
+def make_tau_yz_top_gp(gp: "WallStress", rho: Callable) -> Callable:
+    def tau_yz_top(rho, h, jy):
+        return gp.f_top(rho, jy, h)
+    return insert_functions(tau_yz_top, rho=rho)
+
+
+def make_delta_tau_yz_gp(gp: "WallStress", rho: Callable) -> Callable:
+    def delta_tau_yz(rho, h, jy):
+        return gp.f_top(rho, jy, h) - gp.f_bot(rho, jy, h)
+    return insert_functions(delta_tau_yz, rho=rho)

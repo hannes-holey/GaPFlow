@@ -416,6 +416,16 @@ class FEMSolver:
         self.time_inner = time.time() - tic
         return self.status()
 
+    def reset_time(self) -> None:
+        """Start again at `t = 0` and `step = 0` from the current solution."""
+        self.t = 0.
+        self.step = 0
+        self.fields.set_field('t', 0.)
+        self.R_norm_history = []
+        self.converged = False
+        self.inner_iterations = 0
+        self.time_inner = 0.
+
     def solve_linear_system(self, M: NDArray, R: NDArray, it: int = 0) -> tuple:
         """Scale the system, solve for dq, and unscale. Returns M_scaled for debugging.
 

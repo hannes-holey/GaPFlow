@@ -13,7 +13,7 @@ import pytest
 
 from GaPFlow.problem import Problem
 from GaPFlow.solver_implicit.solver import FEMSolver
-from GaPFlow.solver_implicit.physics.model_lib import make_epsilon_invert, make_rho_invert
+from GaPFlow.solver_implicit.physics.model_lib import make_epsilon, make_rho_invert
 from GaPFlow.solver_implicit.physics.term_lib import gen_reynolds, reynolds, shared
 
 from test_fem_assembly_fd import compute_fd_jacobian, rel_err, solver_terms, _set_and_sync
@@ -60,7 +60,7 @@ implicit_solver:
 
 properties:
     EOS: DH
-    rho0: 877.7007
+    rho_ref: 877.7007
     P0: 101325
     C1: 3.5e7
     C2: 1.23
@@ -110,11 +110,10 @@ def _make_solver(variant: str) -> FEMSolver:
     problem = Problem.from_string(CONFIG + (PIEZO if variant == 'piezo' else ''))
     models = problem.fem_solver.models
     if variant == 'user_eos':
-        p_of_rho = lambda rho, h: _p_dh(rho)
-        rho = make_rho_invert(p_of_rho)
+        rho = make_rho_invert(lambda rho, h: _p_dh(rho))
         models.set_custom_function('rho', rho)
         models.set_custom_function('rho_eff', rho)
-        models.set_custom_function('epsilon', make_epsilon_invert(problem.prop, p_of_rho))
+        models.set_custom_function('epsilon', make_epsilon(problem.prop, rho))
     if variant == 'custom':
         models.set_custom_function('epsilon', _epsilon)
         models.set_custom_function('rho_eff', _rho_eff)

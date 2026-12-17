@@ -23,14 +23,18 @@
 #
 """Model functions of the implicit solver, on a generalized Reynolds problem (keys `epsilon`, `rho_eff`)
 and on a HANS problem (viscosity, wall stress, stabilization)."""
+from dataclasses import dataclass
+
 import jax.numpy as jnp
 import numpy as np
 import pytest
 from jax import grad
 
+from GaPFlow.implicit_setup import GPUpdate
 from GaPFlow.models.pressure import eos_rho
 from GaPFlow.problem import Problem
-from GaPFlow.solver_implicit.physics.model_lib import compose, invert, make_rho, make_rho_invert
+from GaPFlow.solver_implicit.physics.model_lib import (fix_args, invert, make_delta_tau_xz, make_rho, make_rho_invert,
+                                                       make_tau_xz_bot)
 
 CONFIG = """
 options:
@@ -231,6 +235,25 @@ def test_relaxation(relax_gradient):
                                    rtol=1e-12)
 
 
+def test_callback_is_not_added_twice():
+    solver = Problem.from_string(CONFIG.format(properties='')).fem_solver
+    problem = object()
+    for _ in range(2):
+        solver.add_callback(GPUpdate(problem), 'step_start')
+    assert solver.callbacks.names('step_start') == ['GPUpdate']
+
+    @dataclass
+    class Recorder:
+        values: list
+
+        def __call__(self, ctx):
+            self.values.append(ctx.t)
+
+    for _ in range(2):
+        solver.add_callback(Recorder([]), 'step_end', name='recorder')
+    assert len(solver.callbacks.names('step_end')) == 2
+
+
 def test_recompile():
     factor = {'value': 1.}
     solver = _solver(rho_eff=lambda p: factor['value'] * (800. + 1e-6 * p))
@@ -305,22 +328,30 @@ def _hans(*args, **kwargs):
     return _hans_problem(*args, **kwargs).solver
 
 
-def _couette_poiseuille(rho, theta, j, h, U_bot, U_top):
-    """Analytic wall stresses with constant viscosity."""
+def _couette_poiseuille_bot(rho, theta, j, h, U_bot, U_top):
+    """Analytic wall stress with constant viscosity."""
     eta, rho = 0.0794 * (1 - theta), rho * (1 - theta)
-    return (2 * eta * (3 * j / rho - 2 * U_bot - U_top) / h,
-            -2 * eta * (3 * j / rho - U_bot - 2 * U_top) / h)
+    return 2 * eta * (3 * j / rho - 2 * U_bot - U_top) / h
+
+
+def _couette_poiseuille_delta(rho, theta, j, h, U_bot, U_top):
+    """Top - bottom."""
+    eta, rho = 0.0794 * (1 - theta), rho * (1 - theta)
+    return -6 * eta * (2 * j / rho - U_bot - U_top) / h
 
 
 def _set_couette_poiseuille(problem):
     cavitation = 'theta' in problem.fem_solver.variables
     rho = make_rho(problem.prop)
-    walls_x = lambda p, theta, jx, h, U_bot, U_top: _couette_poiseuille(rho(p), theta, jx, h, U_bot, U_top)
-    walls_y = lambda p, theta, jy, h, V_bot, V_top: _couette_poiseuille(rho(p), theta, jy, h, V_bot, V_top)
-    fixed = {} if cavitation else {'theta': 0.}
-    for d, walls in (('xz', walls_x), ('yz', walls_y)):
-        for key, select in ((f'tau_{d}_bot', lambda w: w[0]), (f'delta_tau_{d}', lambda w: w[1] - w[0])):
-            problem.fem_solver.models.set_custom_function(key, compose(walls, select, **fixed))
+    bot, delta = _couette_poiseuille_bot, _couette_poiseuille_delta
+    functions = {
+        'tau_xz_bot': lambda p, theta, jx, h, U_bot, U_top: bot(rho(p), theta, jx, h, U_bot, U_top),
+        'tau_yz_bot': lambda p, theta, jy, h, V_bot, V_top: bot(rho(p), theta, jy, h, V_bot, V_top),
+        'delta_tau_xz': lambda p, theta, jx, h, U_bot, U_top: delta(rho(p), theta, jx, h, U_bot, U_top),
+        'delta_tau_yz': lambda p, theta, jy, h, V_bot, V_top: delta(rho(p), theta, jy, h, V_bot, V_top),
+    }
+    for key, fn in functions.items():
+        problem.fem_solver.models.set_custom_function(key, fn if cavitation else fix_args(fn, theta=0.))
 
 
 @pytest.mark.parametrize('cavitation', [True, False])
@@ -337,6 +368,33 @@ def test_user_wall_stress(cavitation):
     a, b = ref.physical_record(), user.physical_record()
     for key in ('friction_x_bot', 'friction_x_top', 'friction_y_bot', 'friction_y_top'):
         assert a[key] == pytest.approx(b[key], rel=1e-9)
+
+
+@pytest.mark.parametrize('cavitation', [True, False])
+def test_wall_stress_with_own_density_and_viscosity(cavitation):
+    """Functions with an additional field as argument."""
+    def setup(problem):
+        problem.fem_solver.fields.add_field('T', 2.)
+        rho_dh = make_rho(problem.prop)
+        rho = lambda p, T: T / 2. * rho_dh(p)
+        eta = lambda T: 0.0794 * T / 2.
+        for key, make in (('delta_tau_xz', make_delta_tau_xz), ('tau_xz_bot', make_tau_xz_bot)):
+            fn = make(problem.prop, rho, eta=eta)
+            problem.fem_solver.models.set_custom_function(key, fn if cavitation else fix_args(fn, theta=0.))
+
+    ref, user = _hans(cavitation), _hans(cavitation, setup=setup)
+    assert 'T' in user.models.models['delta_tau_xz'].args
+    for key in ('delta_tau_xz', 'ddelta_tau_xz_dp', 'ddelta_tau_xz_dh', 'ddelta_tau_xz_djx', 'tau_xz_bot'):
+        np.testing.assert_allclose(user.fields.get(key, 'quad'), ref.fields.get(key, 'quad'), rtol=1e-12, err_msg=key)
+
+
+@pytest.mark.parametrize('cavitation', [True, False])
+def test_wall_stress_top(cavitation):
+    fields = _hans(cavitation, U=1e-3, properties=THINNING).fields
+    for d in ('xz', 'yz'):
+        for loc in ('quad', 'node'):
+            bot, top, delta = (fields.get(key, loc) for key in (f'tau_{d}_bot', f'tau_{d}_top', f'delta_tau_{d}'))
+            np.testing.assert_allclose(top - bot, delta, rtol=1e-9, atol=1e-12 * np.max(np.abs(bot)))
 
 
 def test_wall_stress_sees_pressure_gradient():

@@ -35,7 +35,9 @@ def make_eta(prop: dict) -> Callable:
     return eta
 
 
-def eta_inside(prop: dict, *args):
+def make_eta_inside(prop: dict) -> Callable:
     """Viscosity inside another model, frozen in its derivatives if `freeze_gradient` is set."""
-    eta = get_shear_viscosity(prop, *args)
-    return lax.stop_gradient(eta) if prop['viscosity']['freeze_gradient'] else eta
+    def eta(p, d_dx_p, d_dy_p, h, U_bot, V_bot, U_top, V_top):
+        value = get_shear_viscosity(prop, p, d_dx_p, d_dy_p, h, U_bot, V_bot, U_top, V_top)
+        return lax.stop_gradient(value) if prop['viscosity']['freeze_gradient'] else value
+    return eta

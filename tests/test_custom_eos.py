@@ -27,8 +27,8 @@
 import numpy as np
 
 from GaPFlow import Problem
-from GaPFlow.solver_implicit.physics.model_lib import (compose, make_rho_invert, make_wall_stress_xz,
-                                                       make_wall_stress_yz)
+from GaPFlow.solver_implicit.physics.model_lib import (fix_args, make_delta_tau_xz, make_delta_tau_yz, make_rho_invert,
+                                                       make_tau_xz_bot, make_tau_yz_bot)
 
 CONFIG = """
 options:
@@ -88,10 +88,9 @@ def _problem(p_of_rho=None):
         rho = make_rho_invert(p_of_rho)
         models = problem.fem_solver.models
         models.set_custom_function('rho', rho)
-        for d, make in (('xz', make_wall_stress_xz), ('yz', make_wall_stress_yz)):
-            walls = make(problem.prop, rho)
-            models.set_custom_function(f'delta_tau_{d}', compose(walls, lambda w: w[1] - w[0], theta=0.))
-            models.set_custom_function(f'tau_{d}_bot', compose(walls, lambda w: w[0], theta=0.))
+        for key, make in (('delta_tau_xz', make_delta_tau_xz), ('tau_xz_bot', make_tau_xz_bot),
+                          ('delta_tau_yz', make_delta_tau_yz), ('tau_yz_bot', make_tau_yz_bot)):
+            models.set_custom_function(key, fix_args(make(problem.prop, rho), theta=0.))
     problem.run()
     return problem
 

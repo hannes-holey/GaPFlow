@@ -134,6 +134,7 @@ class Problem:
 
         # Callback functions called after each time step
         self._callbacks = []
+        self._running = False  # only used by `is_running`
 
         # Initialize domain decomposition and field collection
         self.decomp = DomainDecomposition.from_grid(grid, numerics)
@@ -209,9 +210,30 @@ class Problem:
             self.energy = Energy(self.fc, energy_spec, grid)
             self.energy.initialize()
 
-        # I/O - create output directory if saving data or plots
+        # I/O
+        self._gp_config = gp
+        self._database = database
+        self.field_names = ['solution', 'pressure', 'wall_stress_xz', 'wall_stress_yz']
+
+        if gpx is not None:
+            self.field_names.append('wall_stress_xz_var')
+        if gpy is not None:
+            self.field_names.append('wall_stress_yz_var')
+        if gpz:
+            self.field_names.append('pressure_var')
+        if self.is_anisotropic:
+            self.field_names += ['stress_xx', 'stress_yy']
+        if gpxx is not None:
+            self.field_names.append('stress_xx_var')
+        if gpyy is not None:
+            self.field_names.append('stress_yy_var')
+        self._init_output()
+
+    def _init_output(self) -> None:
+        """Create the output directory with log files, config.yml, topo.nc and sol.nc, as configured."""
+        # Create output directory if saving data or plots
         if self.options['save_output'] or self.options['output_plots']:
-            self.outdir = create_output_directory(options['output'], options['use_tstamp'])
+            self.outdir = create_output_directory(self.options['output'], self.options['use_tstamp'])
 
         # Data files only when save_output is enabled
         if self.options['save_output']:
@@ -222,13 +244,15 @@ class Problem:
             # so all components write into the same outdir logfile(s).
             get_logger("gapflow.run", outdir=self.outdir, force=True)
 
+            database = self._database
             if database is not None:
-                # Set training path inside output path
-                database.set_training_path(os.path.join(self.outdir, 'train'),
-                                           check_temporary=True)
+                # Set training path inside output path, kept for a new run
+                if self.step is None:
+                    database.set_training_path(os.path.join(self.outdir, 'train'),
+                                               check_temporary=True)
 
                 database.output_path = self.outdir
-                options['output'] = self.outdir
+                self.options['output'] = self.outdir
 
                 get_logger("gapflow.gp", outdir=self.outdir, force=True)
                 get_logger("gapflow.md", outdir=self.outdir, force=True)
@@ -238,12 +262,12 @@ class Problem:
             full_dict.update(version=__version__)
 
             for k, v in zip(['options', 'grid', 'numerics', 'geo', 'prop'],
-                            [options, grid, numerics, geo, prop]):
+                            [self.options, self.grid, self.numerics, self.geo, self.prop]):
                 full_dict[k] = v
 
             if database is not None:
                 # Kernel files are copied to the output directory, config.yml refers to the copies
-                full_dict['gp'] = copy_kernel_files(gp, self.outdir)
+                full_dict['gp'] = copy_kernel_files(self._gp_config, self.outdir)
                 full_dict['db'] = database.config
                 full_dict['md'] = database.md_config
 
@@ -256,21 +280,6 @@ class Problem:
 
             # Solution fields
             self.file = FileIONetCDF(self.filename, open_mode='overwrite')
-            self.field_names = ['solution', 'pressure', 'wall_stress_xz', 'wall_stress_yz']
-
-            if gpx is not None:
-                self.field_names.append('wall_stress_xz_var')
-            if gpy is not None:
-                self.field_names.append('wall_stress_yz_var')
-            if gpz:
-                self.field_names.append('pressure_var')
-            if self.is_anisotropic:
-                self.field_names += ['stress_xx', 'stress_yy']
-            if gpxx is not None:
-                self.field_names.append('stress_xx_var')
-            if gpyy is not None:
-                self.field_names.append('stress_yy_var')
-
             self.file.register_field_collection(self.fc, field_names=self.field_names)
 
             # We open the solution file and close it immediately
@@ -518,13 +527,96 @@ class Problem:
         Parameters
         ----------
         keep_open : bool, optional
-            If True, keeps files open after run for following runs to be
-            written in the same files, by default False.
+            If True, skips the final output (last step, overview plot, timing) because another
+            run follows, by default False.
         """
+        self._start_run()
+        while not self._is_finished:
+            self.make_timestep()
+
+        if not keep_open:
+            self._post_run()
+
+    def is_running(self) -> bool:
+        """
+        Condition of an own time loop, with the same steps and output as :meth:`run`.
+
+        The first call starts the run (initialization, callbacks and output for the initial state), the last one writes
+        the final output. Use it only as loop condition.
+
+        Examples
+        --------
+            >>> while problem.is_running():
+            ...     problem.make_timestep()
+
+        Returns
+        -------
+        bool
+            False if converged, at the maximum number of steps, or after a termination signal.
+        """
+        if not self._running:
+            self._start_run()
+        self._running = not self._is_finished
+        if not self._running:
+            self._post_run()
+        return self._running
+
+    def make_timestep(self) -> None:
+        """
+        One time step with callbacks, and status and output every `write_freq` steps, see :meth:`is_running`.
+        """
+        self.update()
+
+        if self.step % self.options['write_freq'] == 0:
+            self._print_status()
+            if self.options['save_output']:
+                self.write()
+
+        handle_signals(self._receive_signal)
+
+    def prepare_new_run(self, output: str | None = None) -> None:
+        """
+        Continue from the current state, e.g. a steady state, as a new simulation with its own output.
+
+        Step and time start at 0, with a new history and new output files. The solution, gap height, models, boundary
+        conditions, callbacks and the GP models with their training data are kept. Change the input with
+        :meth:`set_input` before, then config.yml contains the new values.
+
+        Parameters
+        ----------
+        output : str, optional
+            Output directory of the new run, as `output` in the YAML section `options`. Mandatory if the problem
+            writes output (`save_output` or `output_plots`).
+        """
+        if self.step is None:
+            raise RuntimeError("prepare_new_run continues a previous run, there is none yet")
+        if output is None and (self.options['save_output'] or self.options['output_plots']):
+            raise ValueError("prepare_new_run needs the output directory of the new run")
+
+        if output is not None:
+            self.options['output'] = output
+        self._init_output()
+
+        self.step = 0
+        self.simtime = 0.
+        self._running = False
+        self._init_convergence()
+        if self.fem_solver is not None:
+            self.fem_solver.reset_time()
+        for model in self._gp_models.values():
+            model.reset_history()
+
+    @property
+    def _is_finished(self) -> bool:
+        return self.converged or self.step >= self.numerics['max_it'] or self._stop
+
+    def _start_run(self) -> None:
+        """Initialization before the first run, callbacks and output for the initial state."""
         if self.step is None:
             self._pre_run()
 
         self._stop = False
+        self._running = False
 
         self.history = {}
 
@@ -534,20 +626,13 @@ class Problem:
 
         self._print_status_header()
 
-        # Run
         self._tic = datetime.now()
-        while not self.converged and self.step < self.numerics['max_it'] and not self._stop:
-            self.update()
 
-            if self.step % self.options['write_freq'] == 0:
-                self._print_status()
-                if self.options['save_output']:
-                    self.write()
-
-            handle_signals(self._receive_signal)
-
-        if not keep_open:
-            self._post_run()
+    def _init_convergence(self) -> None:
+        self.residual = 1.
+        self.residual_buffer = deque([self.residual, ], maxlen=100)
+        self.tol = self.numerics['tol']
+        self.max_it = self.numerics['max_it']
 
     def _pre_run(self) -> None:
         """Initialize time-stepping and GP models.
@@ -557,10 +642,7 @@ class Problem:
         self.step = 0
         self.dt = self.numerics['dt']
         self.simtime = 0.
-        self.residual = 1.
-        self.residual_buffer = deque([self.residual, ], maxlen=100)
-        self.tol = self.numerics['tol']
-        self.max_it = self.numerics['max_it']
+        self._init_convergence()
 
         if self.fem_solver is not None:
             implicit_setup.init_gap_height(self)

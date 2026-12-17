@@ -26,7 +26,7 @@ numerics:
 properties:
   shear: 0.00037
   bulk: 0.0
-  rho0: 700.0
+  rho_ref: 700.0
   EOS: MT
   P0: 101000.0
   K: 557000000.0

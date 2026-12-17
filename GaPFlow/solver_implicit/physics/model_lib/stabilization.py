@@ -26,6 +26,8 @@ from typing import Callable
 
 import jax.numpy as jnp
 
+from .arguments import insert_functions
+
 
 # -----------------------------------------------------------------------------
 # OSS: advection velocity a_vec = rho_l (U_m, V_m) and tau_a = oss_alpha * tau * a_vec
@@ -65,14 +67,15 @@ def make_tau_a_y(rho_l: float, alpha: float, h_elem: float) -> Callable:
 # Flux capturing: proportional to the strong residual of the mass equation
 # -----------------------------------------------------------------------------
 
-def make_fc_tau(rho_of: Callable, beta: float, h_elem: float) -> Callable:
-    def fc_tau(p, theta, jx, jy, h, d_dx_jx, d_dy_jy, d_dx_theta, d_dy_theta, d_dx_h, d_dy_h,
+def make_fc_tau(rho: Callable, beta: float, h_elem: float) -> Callable:
+    """`rho`: function as set for the model `rho`."""
+    def fc_tau(rho, theta, jx, jy, h, d_dx_jx, d_dy_jy, d_dx_theta, d_dy_theta, d_dx_h, d_dy_h,
                rho_prev, theta_prev, dt):
         flux = ((1 - theta) * (d_dx_jx + d_dy_jy) - jx * d_dx_theta - jy * d_dy_theta
                 + (1 - theta) / h * (d_dx_h * jx + d_dy_h * jy))
-        storage = (rho_of(p, h, rho_prev) * (1 - theta) - rho_prev * (1 - theta_prev)) / dt
+        storage = (rho * (1 - theta) - rho_prev * (1 - theta_prev)) / dt
         return h_elem ** 2 / 2.0 * beta * jnp.abs(flux + storage) * 1e05
-    return fc_tau
+    return insert_functions(fc_tau, rho=rho)
 
 
 # -----------------------------------------------------------------------------

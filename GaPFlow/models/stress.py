@@ -397,7 +397,7 @@ class WallStress(GaussianProcessSurrogate):
         self.__field.pg[self._out_index + 6] = tau_bot + delta_tau
 
     def build_grad(self) -> None:
-        """Point function `f_walls` -> (bottom, top) of a GP wall stress, for the implicit solver."""
+        """Point functions `f_bot`, `f_top` (rho, jmom, h) of a GP wall stress, for the implicit solver."""
 
         if self.is_gp_model:
             X_shift = self.database.X_shift[jnp.array(self.active_dims)]
@@ -415,8 +415,8 @@ class WallStress(GaussianProcessSurrogate):
                 ])
                 return self.gp.predict(Ytrain_col, x_norm[None, :]).squeeze() * self.Yscale + Yshift
 
-            self.f_walls = lambda rho, jmom, h: (_f(Ytrain_bot, Yshift_bot, rho, jmom, h),
-                                                 _f(Ytrain_top, Yshift_top, rho, jmom, h))
+            self.f_bot = lambda rho, jmom, h: _f(Ytrain_bot, Yshift_bot, rho, jmom, h)
+            self.f_top = lambda rho, jmom, h: _f(Ytrain_top, Yshift_top, rho, jmom, h)
 
 
 class BulkStress(GaussianProcessSurrogate):

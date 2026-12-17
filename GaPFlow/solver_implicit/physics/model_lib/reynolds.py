@@ -23,28 +23,16 @@
 #
 """Coefficient of the generalized Reynolds equation: epsilon = rho h^3 / (12 eta).
 
-The default of `rho_eff` is the density itself, see `eos.py`. `make_epsilon_invert` is for an EoS
-that is only given as p(rho, h) (user function or GP).
+The default of `rho_eff` is the density itself, see `eos.py`.
 """
-from typing import Callable
+from typing import Callable, Optional
 
-from .inversion import invert
-from .viscosity import eta_inside
-from ....models.pressure import eos_rho
-
-
-def _epsilon(prop, rho, h, *viscosity_args):
-    return rho * h ** 3 / (12.0 * eta_inside(prop, *viscosity_args))
+from .arguments import insert_functions
+from .viscosity import make_eta_inside
 
 
-def make_epsilon(prop: dict) -> Callable:
-    def epsilon(p, d_dx_p, d_dy_p, h, U_bot, V_bot, U_top, V_top):
-        return _epsilon(prop, eos_rho(p, prop), h, p, d_dx_p, d_dy_p, h, U_bot, V_bot, U_top, V_top)
-    return epsilon
-
-
-def make_epsilon_invert(prop: dict, p_of_rho: Callable) -> Callable:
-    def epsilon(p, d_dx_p, d_dy_p, h, U_bot, V_bot, U_top, V_top, rho_prev):
-        rho = invert(lambda r: p_of_rho(r, h), p, rho_prev)
-        return _epsilon(prop, rho, h, p, d_dx_p, d_dy_p, h, U_bot, V_bot, U_top, V_top)
-    return epsilon
+def make_epsilon(prop: dict, rho: Callable, eta: Optional[Callable] = None) -> Callable:
+    """`rho`, `eta`: functions as set for these models, by default `eta` from `prop`."""
+    def epsilon(rho, eta, h):
+        return rho * h ** 3 / (12.0 * eta)
+    return insert_functions(epsilon, rho=rho, eta=eta or make_eta_inside(prop))

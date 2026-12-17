@@ -22,20 +22,23 @@
 # SOFTWARE.
 #
 """Standard models: factories `make_<key>(prop, ...)` that return the model function."""
-from .compose import compose
+from .arguments import fix_args, insert_functions
 from .elastic import make_elastic_deformation
 from .eos import make_rho, make_rho_invert
 from .inversion import invert
-from .reynolds import make_epsilon, make_epsilon_invert
+from .reynolds import make_epsilon
 from .stabilization import (make_a_vec_x, make_a_vec_y, make_f_x_flux, make_f_x_velocity, make_f_y_flux,
                             make_f_y_velocity, make_fc_tau, make_tau_a_x, make_tau_a_y)
 from .viscosity import make_eta
-from .wall_stress import (make_wall_stress_xz, make_wall_stress_xz_gp,
-                          make_wall_stress_yz, make_wall_stress_yz_gp)
+from .wall_stress import (make_delta_tau_xz, make_delta_tau_xz_gp, make_delta_tau_yz, make_delta_tau_yz_gp,
+                          make_tau_xz_bot, make_tau_xz_bot_gp, make_tau_xz_top, make_tau_xz_top_gp,
+                          make_tau_yz_bot, make_tau_yz_bot_gp, make_tau_yz_top, make_tau_yz_top_gp)
 
-__all__ = ['compose', 'invert', 'make_a_vec_x', 'make_a_vec_y', 'make_elastic_deformation', 'make_epsilon',
-           'make_epsilon_invert', 'make_eta', 'make_f_x_flux', 'make_f_x_velocity', 'make_f_y_flux',
+__all__ = ['fix_args', 'insert_functions', 'invert', 'make_a_vec_x', 'make_a_vec_y',
+           'make_delta_tau_xz', 'make_delta_tau_xz_gp',
+           'make_delta_tau_yz', 'make_delta_tau_yz_gp', 'make_elastic_deformation', 'make_epsilon',
+           'make_eta', 'make_f_x_flux', 'make_f_x_velocity', 'make_f_y_flux',
            'make_f_y_velocity', 'make_fc_tau',
            'make_rho', 'make_rho_invert', 'make_tau_a_x', 'make_tau_a_y',
-           'make_wall_stress_xz', 'make_wall_stress_xz_gp',
-           'make_wall_stress_yz', 'make_wall_stress_yz_gp']
+           'make_tau_xz_bot', 'make_tau_xz_bot_gp', 'make_tau_xz_top', 'make_tau_xz_top_gp',
+           'make_tau_yz_bot', 'make_tau_yz_bot_gp', 'make_tau_yz_top', 'make_tau_yz_top_gp']

@@ -24,7 +24,7 @@
 import abc
 import warnings
 from copy import deepcopy
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Tuple, Deque
 
 import jax
@@ -350,6 +350,14 @@ class GaussianProcessSurrogate:
             for column in self.history.values():
                 if len(column) < n_rows:
                     column.append(jnp.nan)
+
+    def reset_history(self) -> None:
+        """Start the history, step counter and timers again, the trained GP and its data are kept."""
+        for column in self.history.values():
+            column.clear()
+        self._step = 0
+        self._cumtime_train = timedelta(0)
+        self._cumtime_infer = timedelta(0)
 
     def _print_opt_summary(self, params) -> None:
         """Print summary of optimization results."""

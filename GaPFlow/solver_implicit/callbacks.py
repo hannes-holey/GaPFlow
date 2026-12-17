@@ -23,7 +23,7 @@
 #
 """User functions that are called at fixed stages of a time step."""
 from dataclasses import dataclass
-from typing import Callable, Dict, List, Optional, Union, TYPE_CHECKING
+from typing import Callable, Dict, Hashable, List, Optional, Union, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from .quad_fields import QuadFieldManager
@@ -70,7 +70,7 @@ class CallbackList:
         self._callbacks: List[Callback] = []
 
     def add(self, fn: Callable, stage: Union[str, List[str]], name: Optional[str] = None) -> None:
-        """See `FEMSolver.add_callback`."""
+        """See `FEMSolver.add_callback`. The same function for the same stages is not added again."""
         stages = (stage,) if isinstance(stage, str) else tuple(stage)
         unknown = [s for s in stages if s not in STAGES]
         if unknown:
@@ -78,6 +78,8 @@ class CallbackList:
         callback = Callback(fn, stages, name or getattr(fn, '__qualname__', type(fn).__qualname__))
         if callback.has_state and callback.name in self.stateful:
             raise ValueError(f"there is already a callback '{callback.name}' with a state, use another `name`")
+        if isinstance(fn, Hashable) and callback in self._callbacks:  # objects with variable state are never equal
+            return
         self._callbacks.append(callback)
 
     def run(self, ctx: CallbackContext) -> None:
