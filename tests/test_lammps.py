@@ -111,3 +111,17 @@ def test_executable_missing(monkeypatch):
     monkeypatch.setattr(_lammps, 'executable_path', lambda: None)
     with pytest.raises(SystemExit, match='--no-binary GaPFlow'):
         _lammps.main()
+
+
+def test_location_warning(tmp_path):
+    """Warning if the library loaded by Python is not next to the executable."""
+    venv, other = tmp_path / 'venv', tmp_path / 'other'
+    venv.mkdir()
+    other.mkdir()
+
+    assert _lammps.location_warning(str(venv / 'liblammps_mpi.so'), str(venv / 'lmp_mpi')) is None
+    assert _lammps.location_warning(str(venv / 'liblammps_mpi.so'), None) is None
+    assert _lammps.location_warning('liblammps_mpi.so', str(venv / 'lmp_mpi')) is None  # path unknown
+
+    warning = _lammps.location_warning(str(other / 'liblammps_mpi.so'), str(venv / 'lmp_mpi'))
+    assert 'different directories' in warning and str(other) in warning and str(venv) in warning

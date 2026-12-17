@@ -90,7 +90,9 @@ _JOB_SCRIPT = r"""#!/bin/bash
 #                        #   #SBATCH --array=1-<number of runs>
 #                        #   bash run_md.sh $SLURM_ARRAY_TASK_ID
 #
-# The runs use the LAMMPS of the GaPFlow installation that prepared them.
+# The runs use the LAMMPS of the GaPFlow installation that prepared them: its
+# LAMMPS executable (as gpf_lmp), or with an external LAMMPS Python module
+# GaPFlow's MD runner.
 # The MPI launcher can be changed with the environment variable MPIRUN, e.g.
 #   MPIRUN="srun -n" bash run_md.sh 3
 #   MPIRUN= bash run_md.sh 3             (without MPI launcher, serial)
@@ -100,7 +102,7 @@ _JOB_SCRIPT = r"""#!/bin/bash
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 JOBS="$HERE/md_runs.txt"
 MPIRUN="${MPIRUN-mpirun -n}"
-LMP="${LMP:-@PYTHON@ -m GaPFlow.md.runner}"
+LMP="${LMP:-@LMP@}"
 
 run() {
     IFS=$'	' read -r ncpu dir infile <<< "$(sed -n "${1}p" "$JOBS")"
@@ -124,6 +126,22 @@ else
     done
 fi
 """
+
+
+def _lammps_command() -> str:
+    """Command of the job script to run a LAMMPS input file (followed by its name).
+
+    The LAMMPS executable built with GaPFlow (the one gpf_lmp runs), else GaPFlow's
+    MD runner with the Python interpreter of this process (e.g. with an external
+    LAMMPS Python module). Both with absolute paths, so the jobs do not depend on
+    the environment being activated.
+    """
+    from .md._lammps import executable_path  # here to avoid a circular import
+
+    exe = executable_path()
+    if exe is not None:
+        return f"{shlex.quote(exe)} -in"
+    return f"{shlex.quote(sys.executable)} -m GaPFlow.md.runner"
 
 
 class PendingMDRuns(RuntimeError):
@@ -818,7 +836,7 @@ class Database:
 
         script = os.path.join(self.training_path, JOB_SCRIPT)
         with open(script, 'w') as f:
-            f.write(_JOB_SCRIPT.replace('@PYTHON@', shlex.quote(sys.executable)))
+            f.write(_JOB_SCRIPT.replace('@LMP@', _lammps_command()))
         os.chmod(script, 0o755)
 
     def _pending_message(self, pending: list) -> str:

@@ -23,6 +23,7 @@
 #
 import os
 import sys
+import shlex
 import subprocess
 
 import pytest
@@ -30,6 +31,7 @@ import numpy as np
 
 from GaPFlow import Database, PendingMDRuns
 from GaPFlow.io import sanitize_db
+from GaPFlow.db import _lammps_command
 from GaPFlow.md import Mock
 
 
@@ -173,10 +175,10 @@ def test_parallel_job_script(tmp_path):
         Database(md, db_config, num_extra_features=1).initialize(np.random.uniform(size=(100, 9)))
     jobs = _job_list(training_path)
 
-    # A single run, with the core count from md_runs.txt and the Python that prepared it
+    # A single run, with the core count from md_runs.txt and the LAMMPS of this installation
     _run_jobs(training_path, '2')
     with open(os.path.join(jobs[1][1], 'args.txt')) as f:
-        assert f.read().split() == ['-n', '2', sys.executable, '-m', 'GaPFlow.md.runner', 'in.run']
+        assert f.read().split() == ['-n', '2'] + shlex.split(_lammps_command()) + ['in.run']
     assert [os.path.exists(os.path.join(data, 'log.lammps')) for _, data, _ in jobs] == [False, True, False]
 
     # All runs
@@ -186,6 +188,17 @@ def test_parallel_job_script(tmp_path):
     db = Database(md, db_config, num_extra_features=1)
     db.initialize(np.random.uniform(size=(100, 9)))
     assert db.size == 3
+
+
+def test_job_script_lammps_command(monkeypatch):
+    """The job script runs the LAMMPS executable built with GaPFlow, else GaPFlow's MD runner."""
+    import GaPFlow.md._lammps as _lammps
+
+    monkeypatch.setattr(_lammps, 'executable_path', lambda: '/opt/gapflow/lmp_mpi')
+    assert _lammps_command() == '/opt/gapflow/lmp_mpi -in'
+
+    monkeypatch.setattr(_lammps, 'executable_path', lambda: None)
+    assert shlex.split(_lammps_command()) == [sys.executable, '-m', 'GaPFlow.md.runner']
 
 
 def test_parallel_config():

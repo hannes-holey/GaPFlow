@@ -217,6 +217,26 @@ def library_path(lmp) -> str:
     return name
 
 
+def location_warning(lib_path: str, exe_path: str | None) -> str | None:
+    """Warning if the LAMMPS library loaded by Python and the LAMMPS executable are in different directories.
+
+    The executable loads the library next to it, unless LD_LIBRARY_PATH points to another one.
+    Python and the executable (e.g. in jobs for the initial database) then use different
+    LAMMPS libraries, possibly from different builds.
+    """
+    if exe_path is None or not os.path.isabs(lib_path):
+        return None
+
+    lib_dir = os.path.dirname(os.path.realpath(lib_path))
+    exe_dir = os.path.dirname(os.path.realpath(exe_path))
+    if lib_dir == exe_dir:
+        return None
+
+    return (f"Warning: the LAMMPS library ({lib_dir}) and the LAMMPS executable ({exe_dir}) are in\n"
+            "different directories, so Python and the executable may use different LAMMPS libraries.\n"
+            "Check LD_LIBRARY_PATH (for editable installs, set it to the directory of the executable).")
+
+
 def missing_packages(lmp) -> list[str]:
     """Packages needed by GaPFlow that a LAMMPS instance does not have."""
     return [pkg for pkg in REQUIRED_PACKAGES if not lmp.has_package(pkg)]

@@ -60,16 +60,24 @@ one run. ``run_md.sh`` runs either all of them or a single one:
    bash data/train/run_md.sh       # all runs, one after the other
    bash data/train/run_md.sh 3     # only run 3 (line 3 of md_runs.txt)
 
-Each run is started in its data directory as
+Each run is started in its data directory with the LAMMPS of the GaPFlow
+installation that prepared the runs. For installations from source, this
+is the LAMMPS executable built with GaPFlow (the one ``gpf_lmp`` runs,
+see ``gpf_info``):
+
+.. code:: bash
+
+   mpirun -n <ncpu> <path>/GaPFlow/_vendor/lammps/lmp_mpi -in <input file>
+
+With an external LAMMPS Python module, GaPFlow's MD runner is used
+instead, with the Python interpreter that prepared the runs:
 
 .. code:: bash
 
    mpirun -n <ncpu> <python> -m GaPFlow.md.runner <input file>
 
-where ``<python>`` is the Python interpreter that prepared the runs. The
-runs thus use the LAMMPS library built with this GaPFlow installation,
-which contains the packages needed by GaPFlow, also if the environment
-is not activated in the job. For runs on several cores, GaPFlow needs to
+Both are called with absolute paths, so the jobs do not depend on the
+environment being activated. For runs on several cores, GaPFlow needs to
 be installed with parallel LAMMPS (see :doc:`quickstart`), and the jobs
 need to run where this installation is available. The MPI launcher can
 be replaced with the environment variable ``MPIRUN``, e.g. to use

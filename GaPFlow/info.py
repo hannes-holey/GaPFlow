@@ -53,15 +53,20 @@ def show_info():
         else:
             print('Source:', 'built with GaPFlow' if SOURCE == 'GaPFlow' else 'external LAMMPS Python module')
             print('Version:', lmp.version())
-            print('Shared lib:', library_path(lmp))
+            lib_path = library_path(lmp)
+            exe_path = _lammps.executable_path()
+            print('Shared lib:', lib_path)
             print('Python module:', os.path.dirname(_lammps.lammps.__file__))
-            print('Executable:', _lammps.executable_path() or '- (only with installations from source)')
+            print('Executable:', exe_path or '- (only with installations from source)')
             print('MPI:', lmp.has_mpi_support)
             print('mpi4py:', lmp.has_mpi4py)
             print('Packages:', lmp.installed_packages)
             missing = missing_packages(lmp)
             if missing:
                 print('Missing packages:', missing)
+            warning = _lammps.location_warning(lib_path, exe_path)
+            if warning:
+                print(warning)
             lmp.close()
 
     print()
