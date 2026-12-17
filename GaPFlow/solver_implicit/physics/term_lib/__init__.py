@@ -58,6 +58,9 @@ HANS_WALL_STRESS = TermSet('HANS_WALL_STRESS', terms=[
 HANS_CAV_WALL_STRESS = TermSet('HANS_CAV_WALL_STRESS', terms=[
     hans.mom_x.cav_wall_stress, hans.mom_y.cav_wall_stress])
 
+HANS_WALL_PRESSURE = TermSet('HANS_WALL_PRESSURE', terms=[
+    hans.mom_x.wall_pressure, hans.mom_y.wall_pressure])
+
 HANS_VISCOUS = TermSet('HANS_VISCOUS', terms=[
     hans.mom_x.viscous_x, hans.mom_x.viscous_y,
     hans.mom_y.viscous_x, hans.mom_y.viscous_y])
@@ -126,6 +129,7 @@ GEN_REY_UPG = TermSet('GEN_REY_UPG', terms=[
 
 
 SETS = {s.name: s for s in (
-    HANS, HANS_CAV, HANS_WALL_STRESS, HANS_CAV_WALL_STRESS, HANS_VISCOUS, HANS_INERTIA, HANS_BODY_FORCE,
-    HANS_SQUEEZE, HANS_CAV_SQUEEZE, HANS_CAV_AD, HANS_CAV_OSS, HANS_CAV_FC, HANS_CAV_UPG, HANS_CAV_UPG_SQUEEZE,
+    HANS, HANS_CAV, HANS_WALL_STRESS, HANS_CAV_WALL_STRESS, HANS_WALL_PRESSURE, HANS_VISCOUS, HANS_INERTIA,
+    HANS_BODY_FORCE, HANS_SQUEEZE, HANS_CAV_SQUEEZE, HANS_CAV_AD, HANS_CAV_OSS, HANS_CAV_FC, HANS_CAV_UPG,
+    HANS_CAV_UPG_SQUEEZE,
     REY, REY_CAV, REY_CAV_UPG, GEN_REY, GEN_REY_UPG)}

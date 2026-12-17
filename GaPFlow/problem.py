@@ -149,7 +149,7 @@ class Problem:
         elif self.numerics['solver'] == 'fem':
             from .solver_implicit.solver import FEMSolver
             self.solver = self.fem_solver = FEMSolver(self.decomp, self.fem_config)
-            implicit_setup.add_equations(self)
+            implicit_setup.add_equations(self, gp)
 
         # Solution field, one row per entry of `solution_keys`
         variables = self.fem_solver.variables if self.fem_solver is not None else ['jx', 'jy']

@@ -894,6 +894,9 @@ class LateralStress(GaussianProcessSurrogate):
             logger.info(f"Lateral stress GP ({self.name}): {len(self._Ytrain)} of "
                         f"{self.database.size} training samples contain lateral stresses")
 
+    # Point function `f_point(rho, h)` and `p_from_rho`, as for the pressure
+    build_grad = Pressure.build_grad
+
     def update(self,
                residuals: Deque,
                predictor: bool = False,

@@ -39,6 +39,7 @@ from .solver_implicit.physics import term_lib as sets
 from .solver_implicit.physics.callback_lib import ForceBalance
 
 if TYPE_CHECKING:
+    from .models import LateralStress, Pressure
     from .problem import Problem
     from .solver_implicit.callbacks import CallbackContext
     from .solver_implicit.terms import TermSet
@@ -59,14 +60,17 @@ INPUT_FIELDS = {
 # Equations
 # -----------------------------------------------------------------------------
 
-def add_equations(problem: "Problem") -> None:
-    """Add the term sets selected in the input."""
-    for termset in select_term_sets(problem.fem_config):
+def add_equations(problem: "Problem", gp: Optional[dict] = None) -> None:
+    """Add the term sets selected in the input, `gp` is the section of the GP models."""
+    lateral = (gp or {}).get('lateral')
+    if lateral is not None and lateral['components'] != 'mean':
+        raise NotImplementedError("gp: lateral: the implicit solver supports only 'components: mean'")
+    for termset in select_term_sets(problem.fem_config, lateral is not None):
         problem.fem_solver.equations.add(termset)
 
 
-def select_term_sets(config: dict) -> 'List[TermSet]':
-    """Term sets for the flags in the input.
+def select_term_sets(config: dict, lateral: bool = False) -> 'List[TermSet]':
+    """Term sets for the flags in the input. `lateral`: the lateral pressure `p` differs from the wall pressure `p_zz`.
 
     The Reynolds equation ignores the flags in `physics`, and without cavitation those in `stabilization`
     are ignored.
@@ -75,6 +79,8 @@ def select_term_sets(config: dict) -> 'List[TermSet]':
     cavitation = equations['cavitation']
     if equations['energy']:
         raise NotImplementedError("the energy equation is currently not supported by the implicit solver")
+    if lateral and equations['reynolds']:
+        raise NotImplementedError("gp: lateral is not supported by the Reynolds equation of the implicit solver")
 
     if equations['generalized_reynolds'] and equations['reynolds']:
         return [sets.GEN_REY] + [sets.GEN_REY_UPG] * stab['upg']
@@ -90,7 +96,8 @@ def select_term_sets(config: dict) -> 'List[TermSet]':
                     (stab['upg'] and physics['squeeze'], sets.HANS_CAV_UPG_SQUEEZE)]
     else:
         selected = [(True, sets.HANS)]
-    selected += [(physics['gap_shear'], sets.HANS_CAV_WALL_STRESS if cavitation else sets.HANS_WALL_STRESS),
+    selected += [(lateral, sets.HANS_WALL_PRESSURE),
+                 (physics['gap_shear'], sets.HANS_CAV_WALL_STRESS if cavitation else sets.HANS_WALL_STRESS),
                  (physics['plane_shear'], sets.HANS_VISCOUS),
                  (physics['inertia'], sets.HANS_INERTIA),
                  (physics['body_force'], sets.HANS_BODY_FORCE),
@@ -156,10 +163,10 @@ def set_conditions(problem: "Problem") -> None:
 
 
 def _initial_condition(problem: "Problem") -> dict:
-    """Uniform density and mean velocity of the walls. With a GP pressure, `p` is set in `init_run`."""
+    """Uniform density and mean velocity of the walls. With a GP pressure, `p` is set in `init_gp`."""
     geo, rho, variables = problem.geo, problem.prop['rho_init'], problem.fem_solver.variables
     values = {'jx': rho * (geo['U_bot'] + geo['U_top']) / 2.1, 'jy': rho * (geo['V_bot'] + geo['V_top']) / 2.1}
-    if not problem.pressure.is_gp_model:
+    if not _pressure_model(problem).is_gp_model:
         values['p'] = _pressure_at(problem, rho)
     return {name: value for name, value in values.items() if name in variables}
 
@@ -188,8 +195,9 @@ def _boundary_conditions(problem: "Problem") -> dict:
 
 def _pressure_at(problem: "Problem", rho: float) -> 'float | Callable':
     """Pressure for a given density, with a GP pressure as function of the gap height."""
-    if problem.pressure.is_gp_model:
-        return lambda h: problem.pressure.p_from_rho(np.full_like(h, rho), h)
+    pressure = _pressure_model(problem)
+    if pressure.is_gp_model:
+        return lambda h: pressure.p_from_rho(np.full_like(h, rho), h)
     return float(eos_pressure(np.array(rho), problem.prop))
 
 
@@ -204,13 +212,19 @@ def init_gp(problem: "Problem") -> None:
     """Point functions of the trained GP models, and the initial condition of `p` for a GP pressure."""
     for model in _gp_models(problem):
         model.build_grad()
-    if problem.pressure.is_gp_model and 'p' in problem.fem_solver.variables:
+    if _pressure_model(problem).is_gp_model and 'p' in problem.fem_solver.variables:
         fields = problem.fem_solver.fields
         fields.set_field('p', _pressure_at(problem, problem.prop['rho_init'])(fields.nf('h')), padded=True)
 
 
 def _gp_models(problem: "Problem") -> list:
-    return [model for model in (problem.pressure, problem.wall_stress_xz, problem.wall_stress_yz) if model.is_gp_model]
+    return [model for model in (problem.pressure, problem.wall_stress_xz, problem.wall_stress_yz,
+                                problem.lateral_stress_xx) if model.is_gp_model]
+
+
+def _pressure_model(problem: "Problem") -> 'Pressure | LateralStress':
+    """Model for the DOF `p`: the lateral pressure if it has its own GP, otherwise equal to the wall pressure."""
+    return problem.lateral_stress_xx if problem.lateral_stress_xx.is_gp_model else problem.pressure
 
 
 @dataclass(frozen=True)
@@ -287,7 +301,8 @@ def add_models(problem: "Problem") -> None:
     has replaced are kept."""
     models = problem.fem_solver.models
     rho = _density(problem)
-    standard = {'p_zz': (lambda p: p, {}), 'h': _gap_height(problem), 'rho': (rho, {}), **_viscosity(problem)}
+    standard = {'p_zz': (_wall_pressure(problem, rho), {}), **_gap_height(problem), 'rho': (rho, {}),
+                **_viscosity(problem)}
     equations = problem.fem_config['equations']
     if equations['generalized_reynolds']:
         standard |= {'rho_eff': (rho, {}), **_epsilon(problem, rho)}
@@ -303,22 +318,34 @@ def add_models(problem: "Problem") -> None:
     problem._standard_models = set_before
 
 
-def _gap_height(problem: "Problem") -> tuple:
-    """Model `h`: initial profile, rigid displacement and elastic deformation."""
+def _gap_height(problem: "Problem") -> dict:
+    """Model `h`: initial profile, rigid displacement and elastic deformation. With EINM also `einm_factor`."""
     elastic = problem.prop['elastic']
     if not elastic['enabled']:
-        return (lambda h_init, h_rigid: h_init + h_rigid), {'pointwise': False}
+        return {'h': (lambda h_init, h_rigid: h_init + h_rigid, {'pointwise': False})}
     defo_fun, G3 = lib.make_elastic_deformation(problem.decomp, problem.prop)
+    standard = {'h': (lambda h_init, h_rigid, p_zz: h_init + h_rigid + defo_fun(p_zz),
+                      {'pointwise': False, 'relaxation_factor': elastic['alpha_underrelax']})}
     if problem.fem_config['physics']['einm']:
-        problem.fem_solver.set_elastic_Green(G3, wrt='p_zz')
-    return (lambda h_init, h_rigid, p_zz: h_init + h_rigid + defo_fun(p_zz),
-            {'pointwise': False, 'relaxation_factor': elastic['alpha_underrelax']})
+        standard['einm_factor'] = (lib.make_einm_factor(G3), {'differentiate': False})
+        problem.fem_solver.set_elastic_Green(G3, factor='einm_factor')
+    return standard
 
 
 def _density(problem: "Problem"):
-    if problem.pressure.is_gp_model:
-        return lib.make_rho_invert(lambda rho, h: problem.pressure.f_point(rho, h))
+    pressure = _pressure_model(problem)
+    if pressure.is_gp_model:
+        return lib.make_rho_invert(lambda rho, h: pressure.f_point(rho, h))
     return lib.make_rho(problem.prop)
+
+
+def _wall_pressure(problem: "Problem", rho) -> Callable:
+    """`p_zz`: equal to `p`, or with a lateral GP from the density."""
+    if not problem.lateral_stress_xx.is_gp_model:
+        return lambda p: p
+    if problem.pressure.is_gp_model:
+        return lib.insert_functions(lambda rho, h: problem.pressure.f_point(rho, h), rho=rho)
+    return lib.insert_functions(lambda rho: eos_pressure(rho, problem.prop), rho=rho)
 
 
 def _relaxation(problem: "Problem") -> dict:

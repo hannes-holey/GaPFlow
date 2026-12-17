@@ -49,6 +49,16 @@ pressure = term(
     fun=lambda p: p,
     der={'p': lambda: 1.0})
 
+wall_pressure = term(
+    name='hans.mom_x.wall_pressure', res='mom_x',
+    pde='-(p - p_zz)/h dh/dx', label='Wall pressure', note='p: lateral pressure',
+    fun=lambda p, p_zz, h, d_dx_h: -(p - p_zz) / h * d_dx_h,
+    der={
+        'p': lambda dp_zz_dp, h, d_dx_h: -(1 - dp_zz_dp) / h * d_dx_h,
+        'h': lambda p, p_zz, dp_zz_dh, h, d_dx_h: ((p - p_zz) / h ** 2 + dp_zz_dh / h) * d_dx_h,
+        'd_dx_h': lambda p, p_zz, h: -(p - p_zz) / h,
+    })
+
 convection_x = term(
     name='hans.mom_x.convection_x', res='mom_x', test_deriv='x',
     pde=CONVECTION, label='Convection', part='1/4: x (IBP)',

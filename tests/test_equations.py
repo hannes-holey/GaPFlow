@@ -231,8 +231,8 @@ def test_term_sets():
     """All combinations of the input flags give a consistent system, every set is used."""
     used = set()
     flags = ['ad', 'oss', 'fc', 'upg', 'squeeze', 'gap_shear', 'plane_shear', 'inertia', 'body_force']
-    for cavitation, reynolds_, generalized in itertools.product([True, False], repeat=3):
-        if generalized and not (cavitation and reynolds_):
+    for cavitation, reynolds_, generalized, lateral in itertools.product([True, False], repeat=4):
+        if (generalized and not (cavitation and reynolds_)) or (lateral and reynolds_):
             continue
         for values in itertools.product([True, False], repeat=len(flags)):
             active = dict(zip(flags, values))
@@ -240,11 +240,14 @@ def test_term_sets():
                                     'generalized_reynolds': generalized},
                       'physics': active, 'stabilization': active}
             equations = Equations(_Fields())
-            for termset in select_term_sets(config):
+            for termset in select_term_sets(config, lateral):
                 used.add(termset.name)
                 equations.add(termset)
             equations.link()
     assert used == set(SETS)
+    with pytest.raises(NotImplementedError, match='lateral'):
+        select_term_sets({'equations': {'energy': False, 'cavitation': False, 'reynolds': True,
+                                        'generalized_reynolds': False}, 'physics': {}, 'stabilization': {}}, True)
 
 
 # -----------------------------------------------------------------------------

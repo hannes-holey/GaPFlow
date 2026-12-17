@@ -53,9 +53,12 @@ def update_fields(problem: "Problem") -> None:
     for i, name in enumerate(problem.solution_keys):  # zero for DOFs that were removed after loading
         problem.q[i] = fields.get(name, 'node') if name == 'rho' or name in variables else 0.
     if 'p' in variables:
-        problem.pressure.pressure[:] = fields.nf('p')
+        problem.pressure.pressure[:] = fields.get('p_zz', 'node')
     if problem.pressure.is_gp_model:
         problem.pressure.update(residuals=problem.residual_buffer)
+    if problem.is_anisotropic:
+        for stress in (problem.lateral_stress_xx, problem.lateral_stress_yy):
+            stress.update(residuals=problem.residual_buffer)
 
     if {'jx', 'jy'} <= set(variables) & set(problem.solution_keys):
         for stress in (problem.wall_stress_xz, problem.wall_stress_yz):
@@ -148,7 +151,7 @@ def physical_record(problem: "Problem") -> dict:
 
     integrands = {
         "mass": rho_mass * one_minus_theta * h,
-        "load": q('p'),
+        "load": q('p_zz'),
     }
     if 'jx' in solver.variables:
         jx, jy = q('jx'), q('jy')
@@ -161,5 +164,5 @@ def physical_record(problem: "Problem") -> dict:
             integrands[f'friction_{d}_top'] = q(f'delta_tau_{d}z') + tau_bot
 
     record = {name: solver.integrate(values) for name, values in integrands.items()}
-    record["vsound"] = problem.decomp.comm.allreduce(float(problem.pressure.v_sound), op=MPI.MAX)
+    record["vsound"] = problem.decomp.comm.allreduce(float(problem.v_sound), op=MPI.MAX)
     return record

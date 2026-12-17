@@ -228,6 +228,23 @@ def test_elastic_jacobian_with_pressure_model():
     np.testing.assert_allclose(elastic_part(lambda p: 2. * p), 2. * ref, rtol=1e-6, atol=1e-9 * np.max(np.abs(ref)))
 
 
+def test_einm_factor():
+    """Solution of x = G (dp_zz_dp + dp_zz_dh x) with G of the same node, also for a replaced p_zz."""
+    problem = _problem(elastic=ELASTIC, einm=True, generalized=True)
+    G = float(make_elastic_deformation(problem.decomp, problem.prop)[1][1, 1])
+    problem.solver.models.set_custom_function('p_zz', lambda p, h: 0.9 * p - 0.3 / G * 1e-8 / h)
+    problem._pre_run()
+    h = problem.solver.fields.get('h', 'quad')
+    factor = problem.solver.fields.get('einm_factor', 'quad')
+    np.testing.assert_allclose(G * factor, G * (0.9 + 0.3 / G * 1e-8 / h ** 2 * G * factor), rtol=1e-12)
+    assert np.all(factor > 0.9) and np.max(factor) > 1.
+
+    problem = _problem(elastic=ELASTIC, einm=True, generalized=True)
+    problem._pre_run()
+    assert np.all(problem.solver.fields.get('einm_factor', 'quad') == 1.)
+    assert np.all(problem.solver.fields.get_field('einm_factor') == 1.)
+
+
 # -----------------------------------------------------------------------------
 # Callbacks
 # -----------------------------------------------------------------------------
@@ -311,6 +328,6 @@ def test_describe(capsys):
     problem.solver.models.describe()
     text = ' '.join(capsys.readouterr().out.split())
     if problem.decomp.rank == 0:
-        for part in ('h_init, h_rigid, p_zz', 'whole field (local), every iteration', 'dh/dp_zz', 'h_rigid',
-                     "callbacks 'step_start' ForceBalance", 'not connected'):
+        for part in ('h_init, h_rigid, p_zz', 'whole field (local), every iteration', 'dh/dp = G3 * einm_factor',
+                     'h_rigid', "callbacks 'step_start' ForceBalance", 'not connected'):
             assert part in text

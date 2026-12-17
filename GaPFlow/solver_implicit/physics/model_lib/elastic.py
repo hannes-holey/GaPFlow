@@ -24,6 +24,7 @@
 """Elastic deformation of the gap for the model `h`."""
 from typing import Callable, Tuple, TYPE_CHECKING
 
+import jax.numpy as jnp
 import numpy as np
 import numpy.typing as npt
 
@@ -76,6 +77,19 @@ def make_elastic_deformation(domain: "DomainDecomposition", prop: dict) -> Tuple
         return a.copy()
 
     return defo_fun, _impulse_response(domain, half_space)
+
+
+def make_einm_factor(G3: NDArray) -> Callable:
+    """Total derivative dp_zz/dp including the feedback p_zz -> h -> p_zz at the same node, for
+    `FEMSolver.set_elastic_Green` and a model `p_zz(p, h, ...)`. Set it with `differentiate=False`.
+
+    From dh/dp = G (dp_zz_dp + dp_zz_dh dh/dp). The limit 0.2 is reached if the surfaces jump into contact.
+    """
+    G = float(G3[1, 1])
+
+    def einm_factor(dp_zz_dp, dp_zz_dh):
+        return dp_zz_dp / jnp.maximum(1. - G * dp_zz_dh, 0.2)
+    return einm_factor
 
 
 def _reference_value(domain: "DomainDecomposition", point) -> Callable:

@@ -25,7 +25,8 @@
 
 A model is a scalar, JAX-traceable function of field values at one point, e.g. `epsilon(p, h)`. The argument
 names are field keys: DOFs, fields, their gradients (`d_dx_p`) and values of the previous time step (`h_prev`),
-but no other pointwise models. Every evaluation fetches the current values, so changing a field needs no recompilation.
+but no outputs of other pointwise models, unless the model has no derivatives (`differentiate=False`). Every evaluation
+fetches the current values, so changing a field needs no recompilation.
 Models that are not needed by a term or another model are evaluated on request only.
 Values captured by the function itself are frozen when it is compiled, see `recompile_custom_function`.
 
@@ -145,7 +146,7 @@ class ModelRegistry:
         self.models: Dict[str, LinkedModel] = {}
         self.store: Optional["QuadFieldManager"] = None  # set by the QuadFieldManager
         self.callbacks: Optional["CallbackList"] = None  # for `describe`
-        self.elastic_wrt: Optional[str] = None  # for `describe`
+        self.elastic_jacobian: Optional[str] = None  # for `describe`
         self._linked = False
         self._evaluated = set()
 
@@ -170,7 +171,8 @@ class ModelRegistry:
             Scalar function, argument names are field keys. With `pointwise=False` a function of whole nodal
             arrays (Q1 nodes); pointwise models and the own key (last stored value) are possible arguments as well.
         differentiate : bool, optional
-            False: the derivatives are zero (frozen in the Jacobian).
+            False: the derivatives are zero (frozen in the Jacobian). Then outputs of other models (`rho`, `drho_dp`)
+            are possible arguments as well, and the model is evaluated after them.
         differentiation_type : {'AD', 'FD'}, optional
             Automatic differentiation or central finite differences.
         fd_eps : float, optional
@@ -225,9 +227,14 @@ class ModelRegistry:
         for key, model in self.models.items():
             if model.pointwise and store.is_field(key):
                 raise ValueError(f"model '{key}': the key is already used by a field")
-            nested = [arg for arg in model.args if self._is_pointwise(arg)]
+            nested = self._model_args(model)
             if model.pointwise and nested:
-                raise ValueError(f"model '{key}': arguments {nested} are models, only fields are possible")
+                if model.differentiate:
+                    raise ValueError(f"model '{key}': arguments {nested} are models, only fields are possible "
+                                     "(or differentiate=False)")
+                if any(self._model_args(other) for other in self.models.values()
+                       if other.pointwise and any(other.provides(arg) for arg in nested)):
+                    raise ValueError(f"model '{key}': arguments {nested} are models that depend on other models")
             model.at_quad = any(model.provides(name) for name in required)
             model.is_node_arg = key in node_args
             model.connected = model.at_quad or model.is_node_arg or not model.pointwise
@@ -254,10 +261,16 @@ class ModelRegistry:
         missing = sorted(name for name in required if not store.is_field(name))
         if missing:
             raise ValueError(f"keys {missing} are needed by the active terms, but there is no field or model")
+        # models that use outputs of other models are evaluated last
+        self.models = dict(sorted(self.models.items(),
+                                  key=lambda item: item[1].pointwise and bool(self._model_args(item[1]))))
         self._linked = True
 
-    def _is_pointwise(self, key: str) -> bool:
-        return key in self.models and self.models[key].pointwise
+    def _model_args(self, model: LinkedModel) -> List[str]:
+        """Arguments that are pointwise models, for a pointwise model also their derivatives."""
+        return [arg for arg in model.args
+                if any(other.pointwise and (other.provides(arg) if model.pointwise else other.key == arg)
+                       for other in self.models.values())]
 
     def has_step_models(self) -> bool:
         return any(model.connected and model.update == 'step' for model in self.models.values())
@@ -350,8 +363,8 @@ class ModelRegistry:
                          f'{model.relaxation_factor:g}', where))
         width = [max(len(row[i]) for row in rows) for i in range(5)]
         lines = ['Models'] + ['  ' + '  '.join([*(c.ljust(w) for c, w in zip(row, width)), row[5]]) for row in rows]
-        if self.elastic_wrt is not None:
-            lines.append(f'  elastic Jacobian (EINM): dh/d{self.elastic_wrt}')
+        if self.elastic_jacobian is not None:
+            lines.append(f'  elastic Jacobian (EINM): dh/dp = {self.elastic_jacobian}')
         return lines
 
     def _describe_execution(self) -> List[str]:

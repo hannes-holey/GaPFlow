@@ -40,7 +40,7 @@ import pytest
 
 from GaPFlow.problem import Problem
 from GaPFlow.solver_implicit.solver import FEMSolver
-from GaPFlow.solver_implicit.physics.term_lib import hans, shared
+from GaPFlow.solver_implicit.physics.term_lib import HANS_WALL_PRESSURE, hans, shared
 
 # =============================================================================
 # Problem configuration
@@ -140,6 +140,7 @@ TERMS = [
     hans.mom_x.cav_wall_stress, hans.mom_y.cav_wall_stress,
     hans.mom_x.viscous_x, hans.mom_x.viscous_y, hans.mom_y.viscous_x, hans.mom_y.viscous_y,
     hans.mom_x.body_force, hans.mom_y.body_force,
+    hans.mom_x.wall_pressure, hans.mom_y.wall_pressure,
 ]
 
 
@@ -149,6 +150,8 @@ TERMS = [
 
 def _make_solver() -> FEMSolver:
     problem = Problem.from_string(CONFIG)
+    problem.solver.equations.add(HANS_WALL_PRESSURE)
+    problem.solver.models.set_custom_function('p_zz', lambda p, h: 0.9 * p - 1e-2 / h)
     problem._pre_run()
     return problem.solver
 

@@ -432,27 +432,16 @@ class Assembly:
         """
         self.elastic_factor = factor
 
-        for res in ('mass', 'mom_x', 'mom_y'):
-            if res not in self.residuals:
-                continue
-            test_derivs = (None, 'x', 'y') if res == 'mass' else (None,)
-            for td in test_derivs:
-                w, entries_per_quad = self._build_weighting_elastic(res, G3, test_deriv=td)
-                self.elastic_templates['h'][(res, td)] = AssemblyTemplate(
-                    w=w,
-                    entries_per_quad=entries_per_quad,
-                    nnz=self._get_nnz(res, 'p'),
-                )
+        needed = {(key, term.res, term.test_deriv) for term in self.assembly_terms for key in term.der_h}
 
-        for deriv in ('x', 'y'):
-            templates = self.elastic_templates[f'd_d{deriv}_h']
-            for td in (None, 'x', 'y'):
-                w, entries_per_quad = self._build_weighting_elastic('mass', G3, deriv=deriv, test_deriv=td)
-                templates[('mass', td)] = AssemblyTemplate(
-                    w=w,
-                    entries_per_quad=entries_per_quad,
-                    nnz=self._get_nnz('mass', 'p'),
-                )
+        for key, res, td in needed:
+            deriv = {'h': None, 'd_dx_h': 'x', 'd_dy_h': 'y'}[key]
+            w, entries_per_quad = self._build_weighting_elastic(res, G3, deriv=deriv, test_deriv=td)
+            self.elastic_templates[key][(res, td)] = AssemblyTemplate(
+                w=w,
+                entries_per_quad=entries_per_quad,
+                nnz=self._get_nnz(res, 'p'),
+            )
 
     def _interpolate_G_quad(self, G_sub: NDArray, coords: NDArray, deriv: str = None) -> float:
         """Bilinearly (Q1) interpolate a 2x2 block of G3 to a quad point."""

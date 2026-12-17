@@ -23,7 +23,7 @@
 #
 """Standard models: factories `make_<key>(prop, ...)` that return the model function."""
 from .arguments import fix_args, insert_functions
-from .elastic import make_elastic_deformation
+from .elastic import make_einm_factor, make_elastic_deformation
 from .eos import make_rho, make_rho_invert
 from .inversion import invert
 from .reynolds import make_epsilon
@@ -36,7 +36,7 @@ from .wall_stress import (make_delta_tau_xz, make_delta_tau_xz_gp, make_delta_ta
 
 __all__ = ['fix_args', 'insert_functions', 'invert', 'make_a_vec_x', 'make_a_vec_y',
            'make_delta_tau_xz', 'make_delta_tau_xz_gp',
-           'make_delta_tau_yz', 'make_delta_tau_yz_gp', 'make_elastic_deformation', 'make_epsilon',
+           'make_delta_tau_yz', 'make_delta_tau_yz_gp', 'make_einm_factor', 'make_elastic_deformation', 'make_epsilon',
            'make_eta', 'make_f_x_flux', 'make_f_x_velocity', 'make_f_y_flux',
            'make_f_y_velocity', 'make_fc_tau',
            'make_rho', 'make_rho_invert', 'make_tau_a_x', 'make_tau_a_y',

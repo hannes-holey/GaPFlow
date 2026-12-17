@@ -270,12 +270,26 @@ def test_recompile():
 @pytest.mark.parametrize('models, message', [
     ({'epsilon': lambda p, k_ads: p}, 'unknown arguments'),
     ({'epsilon': lambda p, rho_eff: p}, 'are models'),
+    ({'epsilon': (lambda drho_eff_dp: drho_eff_dp, {'differentiate': False}),
+      'rho_eff': (lambda epsilon: epsilon, {'differentiate': False})}, 'depend on other models'),
     ({'h_init': lambda p: p}, 'already used by a field'),
     ({'h_init': (lambda p: p, {'pointwise': False})}, 'already used by a field'),
 ])
 def test_link_errors(models, message):
     with pytest.raises(ValueError, match=message):
         _solver(**models)
+
+
+def test_model_outputs_as_arguments():
+    """Possible without derivatives, evaluated after the other models in any order of the calls."""
+    solver = _solver(epsilon=(lambda rho_eff, drho_eff_dp: rho_eff * drho_eff_dp, {'differentiate': False}),
+                     rho_eff=lambda p: 800. + 1e-12 * p ** 2)
+    qfm = solver.fields
+    qfm.set_field('p', 3e5)
+    solver.update_quad()
+    for loc in ('quad', 'node'):
+        p = qfm.get('p', loc)
+        np.testing.assert_allclose(qfm.get('epsilon', loc), (800. + 1e-12 * p ** 2) * 2e-12 * p, rtol=1e-12)
 
 
 def test_standard_epsilon_derivatives():

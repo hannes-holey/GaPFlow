@@ -301,18 +301,19 @@ class FEMSolver:
             stage=stage, it=it, step=self.step + running, t=self.t + running * self.dt, dt=self.dt,
             alpha=self.alpha, fields=self.fields))
 
-    def set_elastic_Green(self, G3: NDArray, wrt: str = 'p') -> None:
+    def set_elastic_Green(self, G3: NDArray, factor: Optional[str] = None) -> None:
         """Add the derivative of the gap height with respect to the pressure to the Jacobian (EINM).
 
         Parameters
         ----------
         G3 : NDArray
             Change of `h` around a node with unit pressure, shape (3, 3), see `make_elastic_deformation`.
-        wrt : str, optional
-            Pressure that deforms the gap: the DOF `p` or a model, whose derivative `d{wrt}_dp` is then included.
+        factor : str, optional
+            Field or model output multiplied with `G3`: derivative of the pressure that deforms the gap with respect to
+            the DOF `p`, see `make_einm_factor`. Not needed if the gap is deformed by `p`.
         """
-        self.elastic_Green = (G3, None if wrt == 'p' else f'd{wrt}_dp')
-        self.models.elastic_wrt = wrt
+        self.elastic_Green = (G3, factor)
+        self.models.elastic_jacobian = f'G3 * {factor}' if factor else 'G3'
 
     # =========================================================================
     # Pre-run setup
@@ -330,15 +331,15 @@ class FEMSolver:
 
         self.equations.link()
         self.bcs.link(self.equations.dofs)
-        green, dwrt_dp = self.elastic_Green or (None, None)
+        green, factor = self.elastic_Green or (None, None)
         term_keys = {key for term in self.terms for key in term.dep_vals}
-        self.fields.init_quad_fields(term_keys | ({dwrt_dp} if dwrt_dp else set()), self.bcs.args())
+        self.fields.init_quad_fields(term_keys | ({factor} if factor else set()), self.bcs.args())
         self._link_models()
         self._build_assembly()
         self._build_terms()
         self.assembly.build_assembly_templates()
         if green is not None:
-            self.assembly.build_elastic_templates(green, dwrt_dp)
+            self.assembly.build_elastic_templates(green, factor)
         self._init_linear_solver()
 
         self.run_callbacks('pre_run')

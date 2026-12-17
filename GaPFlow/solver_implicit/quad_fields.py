@@ -280,6 +280,8 @@ class QuadFieldManager:
         model = self.models.provider(name)
         if model is not None:
             return self.models.evaluate(model.key, 'node')[name]
+        if name in self.quad_fields:  # derivative that is zero
+            return np.zeros(self.decomp.local_shape_padded)
         raise KeyError(f"no nodal values of '{name}', stored: {sorted(self.nodal_fields)}")
 
     # =========================================================================
