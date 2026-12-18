@@ -94,7 +94,7 @@ def _solver(properties='', **models):
     problem._pre_run()
     qfm = problem.solver.fields
     x = problem.decomp.xx / 0.1
-    qfm.set_field('p', 1e5 * (1 + np.sin(3 * x) + problem.decomp.yy), padded=True)
+    qfm.set_field('p', (1e5 * (1 + np.sin(3 * x) + problem.decomp.yy))[1:-1, 1:-1])
     problem.solver.update_quad()
     return problem.solver
 
@@ -141,7 +141,7 @@ def test_added_field():
     """User field as model argument, added before the run and changed later without recompilation."""
     def solver_with(k_ads):
         problem = Problem.from_string(CONFIG.format(properties=''))
-        problem.solver.fields.add_field('k_ads', k_ads(problem.decomp), padded=True)
+        problem.solver.fields.add_field('k_ads', k_ads(problem.decomp)[1:-1, 1:-1])
         problem.solver.models.set_custom_function('epsilon', lambda h, k_ads: k_ads * h)
         problem._pre_run()
         return problem.solver
@@ -203,7 +203,7 @@ def test_rho_from_user_eos():
     problem.fem_solver.models.set_custom_function('rho_eff', rho_model)
     problem._pre_run()
     qfm = problem.solver.fields
-    qfm.set_field('p', 1e5 * (1.2 + 0.1 * np.sin(30 * problem.decomp.xx)), padded=True)
+    qfm.set_field('p', (1e5 * (1.2 + 0.1 * np.sin(30 * problem.decomp.xx)))[1:-1, 1:-1])
     problem.solver.update_quad()
 
     p, h, rho = (qfm.get(name, 'quad') for name in ('p', 'h', 'rho'))
@@ -331,9 +331,9 @@ fem_solver:
     solver = problem.solver
     X, Y = problem.decomp.xx / 0.1, problem.decomp.yy / 0.1
     qfm = solver.fields
-    qfm.set_field('p', 1e5 * (2 + np.sin(3 * X) + np.cos(2 * Y)), padded=True)
+    qfm.set_field('p', (1e5 * (2 + np.sin(3 * X) + np.cos(2 * Y)))[1:-1, 1:-1])
     if cavitation:
-        qfm.set_field('theta', 0.1 + 0.2 * X, padded=True)
+        qfm.set_field('theta', (0.1 + 0.2 * X)[1:-1, 1:-1])
     solver.update_quad()
     return problem
 

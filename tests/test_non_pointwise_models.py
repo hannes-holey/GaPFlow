@@ -171,7 +171,7 @@ def test_gap_height_components():
     problem = _problem()
     fields, inner = problem.solver.fields, np.s_[1:-1, 1:-1]
     h = 1e-4 * (1. + problem.decomp.xx)
-    fields.set_field('h_init', h, padded=True)
+    fields.set_field('h_init', h[inner])
     problem._pre_run()
     np.testing.assert_array_equal(fields.get_field('h'), h[inner])
     np.testing.assert_array_equal(problem.topo.h[inner], h[inner])
@@ -193,7 +193,7 @@ def test_elastic_deformation():
     problem._pre_run()
     solver, fields, d = problem.solver, problem.solver.fields, problem.decomp
     p = 1e5 * (1. + np.sin(np.pi * d.xx / 0.1))
-    fields.set_field('p', p, padded=True)
+    fields.set_field('p', p[1:-1, 1:-1])
     solver.update_quad()
 
     defo_fun, G3 = make_elastic_deformation(d, problem.prop)
@@ -328,6 +328,6 @@ def test_describe(capsys):
     problem.solver.models.describe()
     text = ' '.join(capsys.readouterr().out.split())
     if problem.decomp.rank == 0:
-        for part in ('h_init, h_rigid, p_zz', 'whole field (local), every iteration', 'dh/dp = G3 * einm_factor',
-                     'h_rigid', "callbacks 'step_start' ForceBalance", 'not connected'):
+        for part in ('h_init, h_rigid, p_zz', 'whole field (local), iteration', 'dh/dp = G3 * einm_factor',
+                     'h_rigid', "callbacks 'step_start' ForceBalance", 'on request'):
             assert part in text

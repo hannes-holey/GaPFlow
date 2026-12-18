@@ -469,8 +469,8 @@ class Topography:
             Height array with shape `local_shape` (includes ghost cells).
         """
         if self._implicit:
-            raise NotImplementedError("implicit solver: set the gap with problem.solver.fields.set_field('h_init', h, "
-                                      "padded=True), or scatter=True for a global array without ghost cells")
+            raise NotImplementedError("implicit solver: set the gap with problem.solver.fields.set_field('h_init', h), "
+                                      "local array without ghost cells, or scatter=True for a global array")
         self.h_undeformed = h_arr.copy()
         self.h = self.h_undeformed + self.deformation + self.h0
 

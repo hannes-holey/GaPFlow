@@ -33,6 +33,7 @@
 """
 import inspect
 import re
+import textwrap
 from dataclasses import dataclass, field
 from typing import Callable, List
 
@@ -290,23 +291,58 @@ def check_parts(defs: List[TermDef]) -> None:
         raise ValueError('inconsistent term set:\n  ' + '\n  '.join(errors))
 
 
-def describe_terms(defs: List[TermDef]) -> str:
-    """Overview of the equation system: residual -> pde term (1, 2, ...) -> parts (1.1, 1.2, ...)."""
+def describe_terms(defs: List[TermDef], dofs: 'List[Dof]' = (), einm: bool = False) -> str:
+    """Overview of the equation system as a tree: residual -> pde term (1, 2, ...) -> parts (1.1, 1.2, ...).
+
+    The derivatives with respect to the gap height (`h`, `d_dx_h`, ...) are only listed with `einm`.
+    """
     test = {None: 'N', 'x': 'dN/dx', 'y': 'dN/dy'}
-    width = max((len(d.name) for d in defs), default=0)
+    row_of = {dof.res: dof.key for dof in dofs}
     lines = []
     for res, pdes in _groups(defs).items():
-        lines.append(f'R_{res} = 0:  ' + ' + '.join(pdes).replace('+ -', '- '))
-        for i, (pde, group) in enumerate(pdes.items(), 1):
-            lines.append(f'  {i:<5} {group[0].label:<20} {pde}')
-            for d in sorted(group, key=lambda d: d.part or (0,)):
-                num = f'{i}.{d.part[0]}' if d.part else f'{i}'
-                part = f'{d.part[0]}/{d.part[1]}: {d.part[2]}' if d.part else ''
-                deps = [key + ('(EINM)' if key in H_KEYS else '') for key in d.der_keys]
+        group = [d for parts in pdes.values() for d in parts]
+        prefix = _common_prefix([d.name for d in group])
+        name = {d.name: d.name[len(prefix):] for d in group}
+        info = [f'row of {row_of[res]}' if res in row_of else '', prefix.rstrip('.')]
+        lines.append(f'R_{res} = 0' + (f"  ({', '.join(i for i in info if i)})" if any(info) else ''))
+        for i, (pde, parts) in enumerate(pdes.items(), 1):
+            last_pde = i == len(pdes)
+            lines.append(('└─ ' if last_pde else '├─ ') + f'{i:<3} {parts[0].label}: {pde}')
+            outer = '   ' if last_pde else '│  '
+            parts = sorted(parts, key=lambda d: d.part or (0,))
+            width = max(len(name[d.name]) for d in parts)
+            for j, d in enumerate(parts):
+                last = j == len(parts) - 1
+                num = f'{i}.{d.part[0]}' if d.part else ''
+                deps = [key for key in d.der_keys if einm or key not in H_KEYS]
+                lines.append((outer + ('└─ ' if last else '├─ ') + f'{num:<5}{name[d.name]:<{width}}  '
+                              + _part_text(d)).rstrip())
+                indent = outer + ('   ' if last else '│  ') + 5 * ' '
+                lines += _wrapped(f'test {test[d.test_deriv]}, d/d: {", ".join(deps)}', indent)
                 needs = sorted(set(d.dep_vals) - (set(d.der_keys) - set(H_KEYS)))
-                lines.append(f'    {num:<5} {d.name:<{width}}  {part:<24}  test {test[d.test_deriv]:<6}'
-                             f' d/d: {", ".join(deps)}')
-                lines.append(f'    {"":<5} {"":<{width}}  needs: {", ".join(needs) or "-"}')
+                lines += _wrapped('needs: ' + (', '.join(needs) or '-'), indent)
                 if d.note:
-                    lines.append(f'    {"":<5} {"":<{width}}  note: {d.note}')
-    return '\n'.join(lines)
+                    lines += _wrapped('note: ' + d.note, indent)
+        lines.append('')
+    return '\n'.join(lines).rstrip()
+
+
+def _part_text(d: TermDef) -> str:
+    return f'{d.part[0]}/{d.part[1]}: {d.part[2]}' if d.part else ''
+
+
+def _common_prefix(names: List[str]) -> str:
+    """Common leading `a.b.` of the names, so that every name keeps its last component."""
+    split = [n.split('.')[:-1] for n in names]
+    prefix = []
+    for parts in zip(*split):
+        if len(set(parts)) > 1:
+            break
+        prefix.append(parts[0])
+    return ''.join(p + '.' for p in prefix)
+
+
+def _wrapped(text: str, indent: str, width: int = 64) -> List[str]:
+    """`text` wrapped after commas, continuation lines indented by two more spaces."""
+    return textwrap.wrap(text, width, initial_indent=indent, subsequent_indent=indent + '  ',
+                         break_on_hyphens=False, break_long_words=False)

@@ -322,7 +322,7 @@ def _venturi_topography(xx):
 @pytest.fixture(scope="module")
 def bernoulli_problem():
     problem = Problem.from_yaml(str(CONFIG_DIR / "bernoulli_venturi.yaml"))
-    problem.solver.fields.set_field('h_init', _venturi_topography(problem.topo.xx), padded=True)
+    problem.solver.fields.set_field('h_init', _venturi_topography(problem.solver.fields.get_field('x_physical')))
     problem.solver.fields.set_field('jx', _RHO0 * _V_INLET)
     problem.run()
     return problem

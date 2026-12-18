@@ -36,6 +36,7 @@ Non-pointwise models (`pointwise=False`, e.g. the gap height `h` with elastic de
 arrays. Their output is stored at the Q1 nodes and used like a field.
 """
 import inspect
+import textwrap
 from typing import Callable, Dict, Iterable, List, Optional, Set, TYPE_CHECKING
 
 import jax
@@ -309,11 +310,11 @@ class ModelRegistry:
     def _update_non_pointwise(self, key: str, model: LinkedModel) -> None:
         store = self.store
         rank0 = model.layout == 'rank0'
-        args = [store.get_field(arg, gather=rank0, padded=not rank0, grid='Q1') for arg in model.args]
+        args = [store._get_field(arg, gather=rank0, grid='Q1', padded=not rank0) for arg in model.args]
         values = model.fn(*args) if not rank0 or store.decomp.rank == 0 else None
         a = model.relaxation_factor
         old = store.nf(key).copy()
-        store.set_field(key, values, scatter=rank0, padded=not rank0)
+        store._set_field(key, values, scatter=rank0, padded=not rank0)
         if model.relaxed and (key, 'node') in self._evaluated:
             store.nf(key)[:] = (1 - a) * old + a * store.nf(key)
         self._evaluated.add((key, 'node'))
@@ -337,32 +338,43 @@ class ModelRegistry:
     def describe(self) -> None:
         """Print fields, models and the order of execution (complete after the solver was initialized)."""
         if self.store.decomp.rank == 0:
-            print('\n'.join(self._describe_fields() + [''] + self._describe_models() + ['']
-                            + self._describe_execution()))
+            print('\n'.join([80 * '─'] + self._describe_fields() + [''] + self._describe_models() + ['']
+                            + self._describe_execution() + ['']))
 
     def _describe_fields(self) -> List[str]:
         store = self.store
-        return ['Fields' + ('' if self._linked else ' (not linked yet)'),
-                f"  DOFs:             {_names(store.variables)}",
-                f"  fields:           {_names(store.added_fields)}",
-                f"  previous values:  {_names(store.prev_keys)}",
-                f"  gradients:        {_names(sorted(key for key in store.quad_fields if key.startswith('d_d')))}"]
+        rows = [('DOFs:', store.variables), ('fields:', store.added_fields), ('previous values:', store.prev_keys),
+                ('gradients:', sorted(key for key in store.quad_fields if key.startswith('d_d')))]
+        lines = ['Fields' + ('' if self._linked else ' (not linked yet)')]
+        for name, keys in rows:
+            lines += _wrap_row([name, _names(keys)], [17, 80])
+        return lines
 
     def _describe_models(self) -> List[str]:
-        rows = [('key', 'args', 'outputs', 'diff', 'relax', 'evaluated')]
+        rows = [('key', 'args', 'derivatives', 'relax', 'evaluated')]
+        on_request = []
         for key, model in self.models.items():
             if not model.pointwise:
-                where = f'whole field ({model.layout}), every {model.update}'
+                where = f'whole field ({model.layout}), {model.update}'
+            elif not self._linked:
+                where = '-'
             elif not model.connected:
-                where = 'on request (not connected)'
+                on_request.append(key)
+                continue
             else:
                 places = ['nodes'] * (model.has_state or not model.at_quad) + ['quad points'] * model.at_quad
-                where = f"{' and '.join(places)}, every {model.update}"
-            diff = model.differentiation_type if model.diff_vars else '-'
-            rows.append((key, _names(model.args), _names(model.output_keys), diff,
-                         f'{model.relaxation_factor:g}', where))
-        width = [max(len(row[i]) for row in rows) for i in range(5)]
-        lines = ['Models'] + ['  ' + '  '.join([*(c.ljust(w) for c, w in zip(row, width)), row[5]]) for row in rows]
+                where = f"{' and '.join(places)}, {model.update}"
+            diff = f'{model.differentiation_type}: {_names(model.diff_vars)}' if model.diff_vars else '-'
+            rows.append((key, _names(model.args), diff, f'{model.relaxation_factor:g}', where))
+        caps = [max(len(row[0]) for row in rows), 24, 22, 5, 30]
+        widths = [min(cap, max(len(row[i]) for row in rows)) for i, cap in enumerate(caps)]
+        lines = ['Models (outputs: key and d<key>_d<arg> for the derivatives)']
+        lines += _wrap_row(rows[0], widths)
+        lines.append('  ' + '  '.join('-' * w for w in widths))
+        for row in rows[1:]:
+            lines += _wrap_row(row, widths)
+        if on_request:
+            lines += _wrap_row(['on request (no term needs them):', _names(on_request)], [32, 66])
         if self.elastic_jacobian is not None:
             lines.append(f'  elastic Jacobian (EINM): dh/dp = {self.elastic_jacobian}')
         return lines
@@ -394,3 +406,14 @@ class ModelRegistry:
 
 def _names(names: Iterable[str]) -> str:
     return ', '.join(names) or '-'
+
+
+def _wrap_row(cells: Iterable[str], widths: List[int]) -> List[str]:
+    """One table row, every cell wrapped within its column."""
+    columns = [textwrap.wrap(cell, w, break_long_words=False, break_on_hyphens=False) or [''] for cell, w in
+               zip(cells, widths)]
+    lines = []
+    for i in range(max(len(c) for c in columns)):
+        parts = [(c[i] if i < len(c) else '').ljust(w) for c, w in zip(columns, widths)]
+        lines.append(('  ' + '  '.join(parts)).rstrip())
+    return lines

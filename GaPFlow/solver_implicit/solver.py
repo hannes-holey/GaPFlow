@@ -36,6 +36,7 @@ from typing import Callable, List, Optional, Tuple, Union, TYPE_CHECKING
 import numpy as np
 import numpy.typing as npt
 
+from ..logging import get_logger
 from ..parallel import MPI
 from .elements import TaylorHoodQ2Q1
 from .grid_index import GridIndexManager
@@ -56,6 +57,8 @@ if TYPE_CHECKING:
     from ..parallel import DomainDecomposition
 
 NDArray = npt.NDArray[np.floating]
+
+logger = get_logger("gapflow.run")
 
 
 class FEMSolver:
@@ -82,6 +85,7 @@ class FEMSolver:
         'scaling': True,
         'scaling_update_interval': 100,
         'scaling_ruiz_iter': 10,
+        'print_progress': False,
     }
 
     def __init__(self, domain: "DomainDecomposition", options: Optional[dict] = None) -> None:
@@ -428,7 +432,19 @@ class FEMSolver:
         self.t = t
         self.inner_iterations = it + 1
         self.time_inner = time.time() - tic
+        if self.options['print_progress'] and self.domain.rank == 0:
+            self._print_status()
         return self.status()
+
+    def _print_status(self) -> None:
+        if self.step == 1:
+            logger.info(64 * '-')
+            logger.info(f"{'Step':<6s} {'Timestep':<12s} {'Time':<12s} {'Iter':<6s} {'Conv. Time':<12s} "
+                        f"{'|R| Newton':<12s}")
+            logger.info(64 * '-')
+        status = self.status()
+        logger.info(f"{self.step:<6d} {self.dt:<12.4e} {self.t:<12.4e} {status['iterations']:<6d} "
+                    f"{status['walltime']:<12.4e} {status['R_norm']:<12.4e}")
 
     def reset_time(self) -> None:
         """Start again at `t = 0` and `step = 0` from the current solution."""

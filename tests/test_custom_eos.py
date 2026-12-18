@@ -108,7 +108,7 @@ def test_custom_eos_with_gap_height():
 
     problem = _problem(p_of_rho)
     get = problem.fem_solver.fields.get_field
-    p, rho, h = (get(name, padded=True) for name in ('p', 'rho', 'h'))
+    p, rho, h = (get(name) for name in ('p', 'rho', 'h'))
     np.testing.assert_allclose(p, p_of_rho(rho, h), rtol=1e-8)
-    np.testing.assert_array_equal(problem.pressure.pressure, p)
+    np.testing.assert_array_equal(problem.pressure.pressure[1:-1, 1:-1], p)
     assert not np.allclose(h, h.flat[0])

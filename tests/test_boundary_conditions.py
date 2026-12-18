@@ -135,8 +135,8 @@ def test_time():
         if problem.decomp.is_at_xW:
             np.testing.assert_allclose(solver.fields.nf('p')[0], 1e5 * (1. + 100. * t))
         fields = solver.fields
-        np.testing.assert_allclose(fields.get_field('eta', padded=True),
-                                   0.1 * (1. + t) * (1. + problem.decomp.xx_norm))
+        np.testing.assert_allclose(fields.get_field('eta'),
+                                   0.1 * (1. + t) * (1. + problem.decomp.xx_norm[1:-1, 1:-1]))
         np.testing.assert_allclose(fields.get('eta', 'quad'), 0.1 * (1. + t) * (1. + fields.get('x_norm', 'quad')))
 
 
@@ -280,7 +280,7 @@ def _standalone(prop, h):
     solver.equations.add(REY_CAV)
     for name, value in dict(U_bot=0.1, U_top=0., V_bot=0., V_top=0., p_cav=0., fb_p_ref=1e5, dt=1e-3).items():
         solver.fields.add_field(name, value)
-    solver.fields.add_field('h', h, padded=True)
+    solver.fields.add_field('h', h[1:-1, 1:-1])
     solver.models.set_custom_function('rho', make_rho(prop))
     solver.models.set_custom_function('eta', make_eta(prop))
     for side, p in (('W', 2e5), ('E', 101325.)):

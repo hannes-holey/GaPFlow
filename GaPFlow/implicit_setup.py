@@ -114,7 +114,12 @@ def add_fields(problem: "Problem") -> None:
     fields = problem.fem_solver.fields
     constants = {name: problem.get_input(key) for key, name in INPUT_FIELDS.items()}
     for name, value in (_gap_fields(problem) | constants | {'fb_p_ref': 1e5}).items():
-        fields.add_field(name, value, padded=True)
+        fields.add_field(name, _inner(value))
+
+
+def _inner(value):
+    """Array of the Q1 grid without the ghost nodes; numbers unchanged."""
+    return value[1:-1, 1:-1] if np.ndim(value) else value
 
 
 def _gap_fields(problem: "Problem") -> dict:
@@ -208,7 +213,7 @@ def _pressure_at(problem: "Problem", rho: float) -> 'float | Callable':
 def init_gap_height(problem: "Problem") -> None:
     """Start value of the gap height: the undeformed gap."""
     h = undeformed_height(problem)
-    problem.fem_solver.fields.set_field('h', h, padded=True)
+    problem.fem_solver.fields.set_field('h', _inner(h))
     set_topography(problem, h)
 
 
@@ -218,7 +223,7 @@ def init_gp(problem: "Problem") -> None:
         model.build_grad()
     if _pressure_model(problem).is_gp_model and 'p' in problem.fem_solver.variables:
         fields = problem.fem_solver.fields
-        fields.set_field('p', _pressure_at(problem, problem.prop['rho_init'])(fields.nf('h')), padded=True)
+        fields.set_field('p', _pressure_at(problem, problem.prop['rho_init'])(fields.get_field('h')))
 
 
 def _gp_models(problem: "Problem") -> list:
@@ -286,7 +291,7 @@ def apply_input(problem: "Problem", key: str) -> None:
         fields.set_field(INPUT_FIELDS[key], problem.get_input(key))
     elif key.startswith('geometry.'):
         for name, value in _gap_fields(problem).items():
-            fields.set_field(name, value, padded=True)
+            fields.set_field(name, _inner(value))
     if key.startswith('geometry.') and not problem.fem_solver.equations.linked:
         set_conditions(problem)
     if key.startswith(('properties.', 'implicit_solver.')) and not problem.fem_solver.equations.linked:

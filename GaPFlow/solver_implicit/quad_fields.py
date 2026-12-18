@@ -298,8 +298,7 @@ class QuadFieldManager:
     # User access to nodal fields
     # =========================================================================
 
-    def get_field(self, name: str, gather: bool = False, padded: bool = False,
-                  grid: Optional[str] = None) -> Optional[NDArray]:
+    def get_field(self, name: str, gather: bool = False, grid: Optional[str] = None) -> Optional[NDArray]:
         """Copy of the nodal values of a field, of its gradient ('d_dx_p') or of a model.
 
         Parameters
@@ -308,11 +307,13 @@ class QuadFieldManager:
             Field key.
         gather : bool, optional
             False: values of this rank. True: global array on rank 0, None on the others (collective).
-        padded : bool, optional
-            Include the ghost nodes, by default False.
         grid : str, optional
             'Q1': values at the Q1 nodes. By default the own grid of the field (`jx`, `jy`: Q2).
         """
+        return self._get_field(name, gather, grid, padded=False)
+
+    def _get_field(self, name: str, gather: bool, grid: Optional[str], padded: bool) -> Optional[NDArray]:
+        """`get_field`, with `padded`: incl. the ghost nodes."""
         q2 = self._is_q2(name) and grid != 'Q1'
         a = self._node_values(name) if q2 else self.get(name, 'node')
         if not padded:
@@ -322,15 +323,15 @@ class QuadFieldManager:
             return a.copy()
         return self.decomp.gather_global_padded(a, q2) if padded else self.decomp.gather_global(a, q2)
 
-    def add_field(self, name: str, value, scatter: bool = False, padded: bool = False) -> None:
+    def add_field(self, name: str, value, scatter: bool = False) -> None:
         """Add a field at the Q1 nodes, as argument of terms and models. Parameters as in `set_field`."""
         if name in self.nodal_fields:
             raise ValueError(f"field '{name}' already exists")
         self.nodal_fields[name] = self.decomp.fc.real_field(f'{name}_nodal', 1, 'pixel')
         self.added_fields.append(name)
-        self.set_field(name, value, scatter=scatter, padded=padded)
+        self.set_field(name, value, scatter=scatter)
 
-    def set_field(self, name: str, value, scatter: bool = False, padded: bool = False) -> None:
+    def set_field(self, name: str, value, scatter: bool = False) -> None:
         """Set a nodal field on its own grid (`jx`, `jy`: Q2).
 
         Parameters
@@ -342,10 +343,12 @@ class QuadFieldManager:
         scatter : bool, optional
             False: `value` is the local array of this rank.
             True: `value` is the global array, taken from rank 0 and ignored on the others (collective).
-        padded : bool, optional
-            True: `value` includes the ghost nodes. At the non-periodic sides the ghosts always get the value of the
-            boundary node, they have no influence.
         """
+        self._set_field(name, value, scatter, padded=False)
+
+    def _set_field(self, name: str, value, scatter: bool, padded: bool) -> None:
+        """`set_field`, with `padded`: `value` includes the ghost nodes; those at the non-periodic sides get the value of
+        the boundary node."""
         d = self.decomp
         comm = d.comm
         q2 = self._is_q2(name)

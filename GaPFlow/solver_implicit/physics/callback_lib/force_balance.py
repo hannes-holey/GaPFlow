@@ -113,7 +113,7 @@ class ForceBalance:
         was_converged = self.converged
         dh = self.controller.update(force / self.force - 1., h_min)
         if dh != 0.:
-            fields.set_field('h_rigid', fields.get_field('h_rigid', padded=True) + dh, padded=True)
+            fields.set_field('h_rigid', fields.get_field('h_rigid') + dh)
 
         info = f"Current: {force:8.2e} N/m, min. gap height: {h_min:8.2e} m"
         if (ctx.step - 1) % 100 == 0:

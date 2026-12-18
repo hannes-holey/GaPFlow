@@ -147,5 +147,8 @@ class Equations:
     def describe(self) -> None:
         """Print the DOFs and the terms of each residual."""
         if self.fields.decomp.rank == 0:
+            print(80 * '─')
             print('DOFs: ' + (', '.join(f'{d.key} ({d.grid}, R_{d.res})' for d in self.dofs) or '-'))
-            print(describe_terms(self.defs))
+            print()
+            print(describe_terms(self.defs, self.dofs, self.fields.models.elastic_jacobian is not None))
+            print()

@@ -130,7 +130,7 @@ def test_set_padded(qfm, name):
 
     for value, scatter in [(given[part], False), (given, True), (given if root else None, True)]:
         qfm.nf(name)[:] = np.nan
-        qfm.set_field(name, value, scatter=scatter, padded=True)
+        qfm._set_field(name, value, scatter, padded=True)
         np.testing.assert_array_equal(qfm.nf(name), expected[part])
 
 
@@ -141,19 +141,19 @@ def test_get(qfm, name):
     expected = _global_padded(qfm, name, values)
     qfm.set_field(name, values, scatter=True)
 
-    np.testing.assert_array_equal(qfm.get_field(name, padded=True), expected[part])
+    np.testing.assert_array_equal(qfm._get_field(name, False, None, padded=True), expected[part])
     np.testing.assert_array_equal(qfm.get_field(name), expected[part][g:-g, g:-g])
 
     for padded, ref in [(False, values), (True, expected)]:
-        gathered = qfm.get_field(name, gather=True, padded=padded)
-        q1 = qfm.get_field(name, gather=True, padded=padded, grid='Q1')
+        gathered = qfm._get_field(name, True, None, padded)
+        q1 = qfm._get_field(name, True, 'Q1', padded)
         if qfm.decomp.rank == 0:
             np.testing.assert_array_equal(gathered, ref)
             np.testing.assert_array_equal(q1, ref[::2, ::2] if name == 'jx' else ref)
         else:
             assert gathered is None and q1 is None
 
-    assert not np.shares_memory(qfm.get_field(name, padded=True), qfm.nf(name))
+    assert not np.shares_memory(qfm._get_field(name, False, None, padded=True), qfm.nf(name))
 
 
 def test_scalar(qfm):
@@ -191,7 +191,7 @@ def test_gradient(qfm, name, axis):
         expected = np.gradient(values, spacing, axis=i, edge_order=2 if name == 'jx' else 1)
 
     gathered = qfm.get_field(f'd_d{axis}_{name}', gather=True)
-    padded = qfm.get_field(f'd_d{axis}_{name}', gather=True, padded=True)
+    padded = qfm._get_field(f'd_d{axis}_{name}', True, None, padded=True)
     q1 = qfm.get_field(f'd_d{axis}_{name}', gather=True, grid='Q1')
     if qfm.decomp.rank == 0:
         np.testing.assert_allclose(gathered, expected, rtol=1e-12)

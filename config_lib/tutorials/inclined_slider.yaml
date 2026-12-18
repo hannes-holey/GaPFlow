@@ -1,0 +1,37 @@
+options:
+    output: data/inclined_slider
+    save_output: False
+    print_config: False
+    write_freq: 1
+
+grid:
+    Lx: 0.02
+    Ly: 1.
+    Nx: 100
+    Ny: 1
+    xW: ['D', 'N', 'N']
+    xE: ['D', 'N', 'N']
+    yS: ['P', 'P', 'P']
+    yN: ['P', 'P', 'P']
+    xW_P: 1.e+5
+    xE_P: 1.e+5
+
+geometry:
+    type: inclined
+    hmax: 2.e-5
+    hmin: 1.e-5
+    U: 1.
+
+numerics:
+    solver: implicit
+    dt: 1.
+    tol: 1.e-10
+    max_it: 100
+
+properties:
+    EOS: DH
+    shear: 0.039
+    bulk: 0.
+
+implicit_solver:
+    max_it: 10

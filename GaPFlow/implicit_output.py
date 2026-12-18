@@ -78,11 +78,11 @@ def _set_wall_stress(problem: "Problem", stress: "WallStress") -> None:
 
 def undeformed_height(problem: "Problem") -> NDArray:
     fields = problem.fem_solver.fields
-    return fields.get_field('h_init', padded=True) + fields.get_field('h_rigid', padded=True)
+    return fields.get('h_init', 'node') + fields.get('h_rigid', 'node')
 
 
 def _update_topography(problem: "Problem") -> None:
-    h = problem.fem_solver.fields.get_field('h', padded=True)
+    h = problem.fem_solver.fields.get('h', 'node').copy()
     if problem.topo.elastic:
         problem.topo.deformation = h - undeformed_height(problem)
     set_topography(problem, h)

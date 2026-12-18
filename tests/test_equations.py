@@ -109,7 +109,7 @@ def test_user_dof():
     solver, fields = problem.fem_solver, problem.fem_solver.fields
     solver.equations.add(TRACER)
     c_init = 1. + np.sin(2 * np.pi * problem.decomp.xx / 0.1)
-    fields.set_field('c', c_init, padded=True)
+    fields.set_field('c', c_init[1:-1, 1:-1])
     amount = []
 
     def measure(ctx):
@@ -142,7 +142,7 @@ def test_replace_equations():
                                    rtol=1e-9, atol=1e-12)
     assert problem.solution_keys == ['rho', 'jx', 'jy', 'theta']
     assert np.all(problem.q[1:3] == 0.)
-    np.testing.assert_array_equal(problem.q[3], problem.fem_solver.fields.get_field('theta', padded=True))
+    np.testing.assert_array_equal(problem.q[3][1:-1, 1:-1], problem.fem_solver.fields.get_field('theta'))
 
 
 def test_dof_values_are_kept():
@@ -217,7 +217,8 @@ def test_describe(capsys):
     if problem.decomp.rank == 0:
         out = capsys.readouterr().out
         assert 'DOFs: p (Q1, R_mass), theta (Q1, R_compl)' in out
-        assert 'R_mass = 0:' in out and reynolds.mass.poiseuille_x.name in out
+        assert 'R_mass = 0  (row of p, reynolds.mass)' in out and '1/2: x' in out
+        assert 'poiseuille_x' in out and 'needs:' in out
 
 
 class _Fields:
