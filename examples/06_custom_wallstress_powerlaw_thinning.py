@@ -2,6 +2,14 @@ from GaPFlow.models.continuum_wall_stress.fluidgap import NonParabolicFluidGap, 
 import matplotlib.pyplot as plt
 import jax.numpy as jnp
 import pandas as pd
+import jax
+
+
+jax.config.update("jax_debug_nans", True)
+jax.config.update("jax_disable_jit", True)
+
+jax.config.update("jax_enable_x64", True)
+
 
 Nz = 100
 
@@ -37,17 +45,19 @@ fig, ax = plt.subplots()
 import _06_hans_paper_ref_data
 
 phi = 1.
-for n in  0.5, 1, 1.5:
+for n in  0.5, 1.,1.5 :
     c = next(colors_it)
 
     model = NonParabolicFluidGap(PowerLawRheology(rho_of_p=lambda p: 1. + (p - 1) / 100, phi=phi, n=n), Nz=Nz, verbose=True)
     vx_test, vy_test = model.velocity_profile(params._replace(jx = 0.8 * U),
                                               # Here it is important to provide a nonzero initial guess because the derivatives
                                               # of the power-law rheology are are ill defined at zero shear rate / stress
-                                              initial_guess_stress_coeffs=jnp.array([-1., 0. , -0.5 , 0.]))
+                                              # initial_guess_stress_coeffs=jnp.array([-1., 0. , -0.5 , 0.])
+                                              )
     ax.plot(vx_test, model.z(h), label=f'n={n}', color=c, ls='-')
     vx_test, vy_test = model.velocity_profile(params._replace(jx = 0.4 * U),
-                                              initial_guess_stress_coeffs=jnp.array([-1., 0. , -0.5 , 0.]))
+                                              # initial_guess_stress_coeffs=jnp.array([-1., 0. , -0.5 , 0.])
+                                              )
     ax.plot(vx_test, model.z(h), label=f'n={n}', color=c, ls='--')
 
 df = pd.DataFrame(_06_hans_paper_ref_data._0_8_0_5)

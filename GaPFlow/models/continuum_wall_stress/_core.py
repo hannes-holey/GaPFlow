@@ -92,6 +92,9 @@ class Gap:
     def _tau_yz_top(self, params: Gap.Params):
         return self.wall_stress(params)[1, 1]
 
+    def _parse_args_to_params(self, *args):
+        return Gap.Params.from_args(*args)
+
     def build_grad(self, ) -> None:
         vmap2 = lambda f: jit(vmap(vmap(f)))
 
@@ -100,7 +103,7 @@ class Gap:
             @functools.wraps(fun)
             def mapped_fun(*args):
                 # rho, theta, jx, jy, h, dh_dx, dh_dy, U_bot, U_top, V_bot, V_top = args
-                params = Gap.Params.from_args(*args)
+                params = self._parse_args_to_params(*args)
                 return fun(params)
 
             return mapped_fun

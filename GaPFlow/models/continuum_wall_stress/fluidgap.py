@@ -124,6 +124,19 @@ def sinhc(x):
 
 
 class Rheology():
+    def __init__(self, rho_of_p: Callable[[float], float], p_ini=1., solver_options = None):
+        self.rho_of_p: Callable[[float], float] = rho_of_p
+
+        # Inverting rho of p to p of rho
+        @jit
+        def residual(p, rho):
+            return self.rho_of_p(p) - rho
+        _solver_options = {'maxit': 100, 'tol': 1e-10 * self.rho_of_p(p_ini), "relax": 1., "verbose":False}
+        if solver_options is not None:
+            _solver_options |= solver_options
+
+        self.p_of_rho = lambda rho, p0=p_ini: scalar_solver.solve_newton(lambda p: residual(p, rho), x0=p0,
+                                                                         **_solver_options)
 
     def shear_rate_from_stress(self, tau, p):
         pass
@@ -131,15 +144,19 @@ class Rheology():
     def inverse_viscosity(self, tau, p):
         pass
 
+
+
+
 class NewtonianRheology(Rheology):
-    def __init__(self, rho_of_p: Callable[[float], float], mu: float | Callable[[float], float]):
-        self.rho_of_p: Callable[[float], float] = rho_of_p
+    def __init__(self, rho_of_p: Callable[[float], float], mu: float | Callable[[float], float], *args, **kwargs):
 
         self.mu: Callable[[float], float]
         if callable(mu):
             self.mu = mu
         else:
             self.mu = lambda *args, **kwargs: mu
+
+        super().__init__(rho_of_p, *args, **kwargs)
 
     def shear_rate_from_stress(self, tau, p):
         return tau / self.mu(p)
@@ -149,7 +166,7 @@ class NewtonianRheology(Rheology):
 
 class EyringRheology(Rheology):
     def __init__(self, rho_of_p: Callable[[float], float],
-                 mu0: float | Callable[[float], float], tauE: float):
+                 mu0: float | Callable[[float], float], tauE: float, *args, **kwargs):
         self.mu0: Callable[[float], float]
         if callable(mu0):
             self.mu0 = mu0
@@ -157,6 +174,9 @@ class EyringRheology(Rheology):
             self.mu0 = lambda *args, **kwargs: mu0
         self.tauE = tauE
         self.rho_of_p = rho_of_p
+
+        super().__init__(rho_of_p, *args, **kwargs)
+
 
     def shear_rate_from_stress(self, tau, p):
         mu0 = self.mu0(p)
@@ -167,7 +187,8 @@ class EyringRheology(Rheology):
 
 
 class PowerLawRheology(Rheology):
-    def __init__(self, rho_of_p: Callable[[float], float], phi: float, n: float):
+    def __init__(self, rho_of_p: Callable[[float], float], phi: float, n: float,
+                 eps: float = 1e-8, *args, **kwargs):
         r"""Power-law rheology relating stress to shear rate.
 
         .. math::
@@ -181,6 +202,10 @@ class PowerLawRheology(Rheology):
         n : float
             Exponent. Values below 1 give shear-thinning; above 1 give
             shear-thickening.
+        eps : float, optional
+            Regularization parameter for the sqrt-smoothed absolute value,
+            ``|x| → sqrt(x² + eps²)``. Eliminates derivative singularities at
+            zero shear rate / stress. Default is 1e-8.
 
         Examples
         --------
@@ -204,16 +229,18 @@ class PowerLawRheology(Rheology):
         """
         self.phi = phi
         self.n = n
-        self.rho_of_p = rho_of_p
+        self.eps = eps
+        super().__init__(rho_of_p, *args, **kwargs)
 
     def stress_from_shear_rate(self, gamma, p):
-        return self.phi * jnp.sign(gamma) * jnp.abs(gamma)**self.n
+        return self.phi * gamma * (gamma**2 + self.eps**2) ** ((self.n - 1) / 2)
 
     def shear_rate_from_stress(self, tau, p):
-        return jnp.sign(tau) * (jnp.abs(tau) / self.phi) ** (1/self.n)
+        phi_inv = 1.0 / self.phi
+        return tau * phi_inv * (tau**2 * phi_inv**2 + self.eps**2) ** ((1/self.n - 1) / 2)
 
     def inverse_viscosity(self, tau, p):
-        return jnp.abs(tau) ** (1/ self.n - 1) * self.phi ** (-1/self.n)
+        return (tau**2 + self.eps**2) ** ((1/self.n - 1) / 2) * self.phi ** (-1/self.n)
 
 
 
@@ -235,6 +262,10 @@ class NonParabolicFluidGap(Gap):
 
         wall_velocities: jnp.ndarray
 
+        # No annotation, so NamedTuple treats it as a plain class attribute, not a field.
+        ARGS = ('rho', 'theta', 'jx', 'jy', 'h', 'dh_dx', 'dh_dy',
+                'U_bot', 'U_top', 'V_bot', 'V_top')
+
         @property
         def U_bot(self):
             return self.wall_velocities[0, 0]
@@ -251,17 +282,22 @@ class NonParabolicFluidGap(Gap):
         def V_top(self):
             return self.wall_velocities[1, 1]
 
+    def _parse_args_to_params(self, *args):
+        rho, theta, jx, jy, h, dh_dx, dh_dy, U_bot, U_top, V_bot, V_top = args
+        p = self.thinning_model.p_of_rho(rho)
+        return NonParabolicFluidGap.Params(p, rho, theta, jx, jy, h, dh_dx, dh_dy,
+                                               jnp.array([[U_bot, V_bot], [U_top, V_top]]))
+
     def __init__(self, thinning_model : Rheology, Nz: int = 5,
                  *,
                  tol: float = 1e-8,
-                 maxiter: int = 20,
+                 maxiter: int = 2000,
                  verbose: bool = False,
+                 eps_tau_mag: float = 1e-12
                  ):
         self.Nz : int = Nz
-
         self.thinning_model = thinning_model
-
-
+        self.eps_tau_mag = eps_tau_mag
 
         @jax.jit
         def residual(ukn: Array, params: NonParabolicFluidGap.Params) -> Array:
@@ -286,6 +322,7 @@ class NonParabolicFluidGap(Gap):
             return jnp.array([du_residual, dv_residual, jx_residual, jy_residual])
             # applied_shear_rate_y = (params.V_top - params.V_bot ) / params.h
 
+        self._stress_coeffs_residual = residual
 
         solver = NewtonSolver(
             residual,
@@ -306,9 +343,13 @@ class NonParabolicFluidGap(Gap):
     def z(self, h):
         return jnp.linspace(0, 1, self.Nz) * h
 
-    def wall_stress(self, params: NonParabolicFluidGap.Params) -> Array:
-        initial_guess = jnp.zeros(4)
-        self._solve_linear_stress_coeffs(initial_guess, params)
+    def wall_stress(self, params: NonParabolicFluidGap.Params, initial_guess = jnp.zeros(4)) -> Array:
+
+        taux_0, tauy_0, dp_dx, dp_dy = self._solve_linear_stress_coeffs(initial_guess, params)
+        taux_h = taux_0 + dp_dx * params.h
+        tauy_h = tauy_0 + dp_dy * params.h
+
+        return jnp.array([[taux_0, tauy_0], [taux_h, tauy_h]])
 
 
     def _velocity_profile(self, linear_stress_coeffs: Array, params: Gap.Params, z : Array | None =None):
@@ -321,7 +362,7 @@ class NonParabolicFluidGap(Gap):
         taux_z = taux_0 + dp_dx * z
         tauy_z = tauy_0 + dp_dy * z
 
-        tau_mag_z = jnp.sqrt(taux_z ** 2 + tauy_z ** 2)
+        tau_mag_z = jnp.sqrt(taux_z ** 2 + tauy_z ** 2 + self.eps_tau_mag)
 
         ieta_z = self.thinning_model.inverse_viscosity(tau_mag_z, params.p)
         shear_rate_x_z = taux_z * ieta_z
