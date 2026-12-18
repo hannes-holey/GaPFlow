@@ -32,7 +32,7 @@ from muGrid import Field
 from scipy.ndimage import zoom
 
 from .elements import TaylorHoodQ2Q1
-from .fieldspec import NODAL_P1, NODAL_P2, QUAD_FIELD_REGISTRY, resolve_source, categorize_registry_fields
+from .fieldspec import NODAL_P1, NODAL_P2, resolve_source, categorize_registry_fields
 from .terms import collect_required_fields
 
 
@@ -67,7 +67,9 @@ class QuadFieldManager:
                  add_fields: List[str],
                  elements: TaylorHoodQ2Q1,
                  decomp: "DomainDecomposition",
-                 terms: list) -> None:
+                 terms: list,
+                 quad_field_registry: dict,
+                 ) -> None:
 
         self.problem = problem
         self.energy = energy
@@ -77,6 +79,7 @@ class QuadFieldManager:
         self.elements = elements
         self.decomp = decomp
         self.terms = terms
+        self.quad_field_registry = quad_field_registry
 
         self.dx = problem.grid['dx']
         self.dy = problem.grid['dy']
@@ -128,7 +131,7 @@ class QuadFieldManager:
         while frontier:
             new = set()
             for name in frontier:
-                entry = QUAD_FIELD_REGISTRY.get(name)
+                entry = self.quad_field_registry.get(name)
                 if entry and entry['type'] == 'computed':
                     new |= {a for a in entry.get('args', []) if a not in result}
             result |= new
@@ -227,7 +230,7 @@ class QuadFieldManager:
         self.nf('rho')[:] = p.q[0]
         # Populate nodal fields (e.g. h) needed as args for p_from_rho before calling it
         for name in self.nodal_field_keys:
-            self.nf(name)[:] = resolve_source(p, QUAD_FIELD_REGISTRY[name]['source'])
+            self.nf(name)[:] = resolve_source(p, self.quad_field_registry[name]['source'])
         self.nf('p')[:] = self._call_computed('p_from_rho', self.nf)
         self.problem.pressure.pressure[:] = self.nf('p')
 
@@ -277,7 +280,7 @@ class QuadFieldManager:
             p.energy.update_temperature()
 
     def _call_computed(self, name, field_getter):
-        entry = QUAD_FIELD_REGISTRY[name]
+        entry = self.quad_field_registry[name]
         func = resolve_source(self.problem, entry['source'])
         args = tuple(field_getter(a) for a in entry['args'])
         return self._apply_2d_vmap(func, *args)
@@ -302,7 +305,7 @@ class QuadFieldManager:
 
         # Nodal fields - update
         for name in self.nodal_field_keys:
-            self.nf(name)[:] = resolve_source(p, QUAD_FIELD_REGISTRY[name]['source'])
+            self.nf(name)[:] = resolve_source(p, self.quad_field_registry[name]['source'])
 
         # Nodal fields - interpolate to quad
         for name in self.nodal_field_keys | set(self.variables):
@@ -321,7 +324,7 @@ class QuadFieldManager:
         # Scalar Broadcast
         for name in self.quad_field_keys:
             if name in self._reg_scalar:
-                self.qf(name)[:] = resolve_source(p, QUAD_FIELD_REGISTRY[name]['source'])
+                self.qf(name)[:] = resolve_source(p, self.quad_field_registry[name]['source'])
 
         # Derivative fields
         for name in self.der_field_keys:
@@ -337,7 +340,7 @@ class QuadFieldManager:
         # Computed fields
         for name in self._reg_computed:
             if name in self.quad_field_keys:
-                entry = QUAD_FIELD_REGISTRY[name]
+                entry = self.quad_field_registry[name]
                 func = resolve_source(p, entry['source'])
                 args = tuple(q(a) for a in entry['args'])
                 q(name)[:] = apply(func, *args)
