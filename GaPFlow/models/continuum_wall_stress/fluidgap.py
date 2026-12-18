@@ -150,7 +150,7 @@ class NewtonianRheology(Rheology):
 class EyringRheology(Rheology):
     def __init__(self, rho_of_p: Callable[[float], float],
                  mu0: float | Callable[[float], float], tauE: float):
-        self.mu0: Callable[P, float]
+        self.mu0: Callable[[float], float]
         if callable(mu0):
             self.mu0 = mu0
         else:
@@ -164,6 +164,58 @@ class EyringRheology(Rheology):
 
     def inverse_viscosity(self, tau, p):
         return sinhc(tau / self.tauE) / self.mu0(p)
+
+
+class PowerLawRheology(Rheology):
+    def __init__(self, rho_of_p: Callable[[float], float], phi: float, n: float):
+        r"""Power-law rheology relating stress to shear rate.
+
+        .. math::
+
+            \tau = \phi \dot{\gamma}^n
+
+        Parameters
+        ----------
+        phi : float
+            Prefactor.
+        n : float
+            Exponent. Values below 1 give shear-thinning; above 1 give
+            shear-thickening.
+
+        Examples
+        --------
+        .. plot::
+
+            import numpy as np
+            import matplotlib.pyplot as plt
+            from GaPFlow.models.continuum_wall_stress.fluidgap import PowerLawRheology
+
+            gamma = np.linspace(-2, 2, 300)
+            fig, ax = plt.subplots()
+            for n, ls in zip([0.5, 0.8, 1.5], ["-", "--", "-."]):
+                rh = PowerLawRheology(lambda p: p, phi=1.0, n=n)
+                ax.plot(gamma, rh.stress_from_shear_rate(gamma, 1.0),
+                        linestyle=ls, label=fr"$n={n}$")
+            ax.set_xlabel(r"$\dot{\gamma}$")
+            ax.set_ylabel(r"$\tau$")
+            ax.legend()
+            ax.set_title(r"Power-law: $\tau = \phi\,\dot{\gamma}^n$,  $\phi=1$")
+            plt.tight_layout()
+        """
+        self.phi = phi
+        self.n = n
+        self.rho_of_p = rho_of_p
+
+    def stress_from_shear_rate(self, gamma, p):
+        return self.phi * jnp.sign(gamma) * jnp.abs(gamma)**self.n
+
+    def shear_rate_from_stress(self, tau, p):
+        return jnp.sign(tau) * (jnp.abs(tau) / self.phi) ** (1/self.n)
+
+    def inverse_viscosity(self, tau, p):
+        return jnp.abs(tau) ** (1/ self.n - 1) * self.phi ** (-1/self.n)
+
+
 
 class NonParabolicFluidGap(Gap):
     """
@@ -279,6 +331,6 @@ class NonParabolicFluidGap(Gap):
         v_z = quadax.cumulative_trapezoid(shear_rate_y_z, x=z, axis=-1, initial=0) + params.V_bot
         return u_z, v_z
 
-    def velocity_profile(self, params: NonParabolicFluidGap.Params, z : Array | None =None):
-        linear_stress_coeffs = self._solve_linear_stress_coeffs(jnp.zeros(4), params)
+    def velocity_profile(self, params: NonParabolicFluidGap.Params, z : Array | None =None, initial_guess_stress_coeffs: Array = jnp.zeros(4)):
+        linear_stress_coeffs = self._solve_linear_stress_coeffs(initial_guess_stress_coeffs, params)
         return self._velocity_profile(linear_stress_coeffs, params, z)

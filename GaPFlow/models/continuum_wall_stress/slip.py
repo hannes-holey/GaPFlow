@@ -103,6 +103,9 @@ class SlipLengthSlip(Slip):
     def stress(self, slip_velocity: float) -> float:
         return self.viscosity / self.slip_length * slip_velocity
 
+    def slip_vel_from_stress(self, stress: float):
+        return self.slip_length / self.viscosity  * stress
+
 
 class EyringSlip(Slip):
     def __init__(self, tc:float, vc: float):
