@@ -285,8 +285,8 @@ def override_registry_for_gp(
 def registry_overrides_for_custom_models(custom_models) -> dict:
     registry = {}
     if "wall_stress" in custom_models.keys():
-        _ARGS_WALLSTRESS = ['rho', 'theta', 'jx', 'jy', 'h', 'dh_dx', 'dh_dy', 'U_bot' , 'U_top', 'V_bot', 'V_top']
-
+        # _ARGS_WALLSTRESS = ['rho', 'theta', 'jx', 'jy', 'h', 'dh_dx', 'dh_dy', 'U_bot' , 'U_top', 'V_bot', 'V_top']
+        _ARGS_WALLSTRESS = custom_models["wall_stress"].Params.ARGS
         registry.update({
         # fluid wall stress xz
         'tau_xz': {'type': 'computed', 'source': 'custom_models["wall_stress"].tau_xz', 'args': _ARGS_WALLSTRESS},

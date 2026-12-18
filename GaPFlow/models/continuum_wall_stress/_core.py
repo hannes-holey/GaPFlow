@@ -11,6 +11,8 @@ class Gap:
     Important ! This class should be treated as immutable, or at least its parameters used in the jited functions !
 
     """
+
+
     class Params(NamedTuple): # Note: maybe this should be called macrostate, or average quantities, or so
         rho: float
         theta: float
@@ -21,6 +23,15 @@ class Gap:
         dh_dy: float
 
         wall_velocities: jnp.ndarray
+
+        # No annotation, so NamedTuple treats it as a plain class attribute, not a field.
+        ARGS = ('rho', 'theta', 'jx', 'jy', 'h', 'dh_dx', 'dh_dy',
+                'U_bot', 'U_top', 'V_bot', 'V_top')
+
+        @staticmethod
+        def from_args(*args):
+            rho, theta, jx, jy, h, dh_dx, dh_dy, U_bot, U_top, V_bot, V_top = args
+            return Gap.Params(rho, theta, jx, jy, h, dh_dx, dh_dy, jnp.array([[U_bot, V_bot], [U_top, V_top]]))
 
         @property
         def U_bot(self):
@@ -88,9 +99,8 @@ class Gap:
         def wrap(fun):
             @functools.wraps(fun)
             def mapped_fun(*args):
-                rho, theta, jx, jy, h, dh_dx, dh_dy, U_bot, U_top, V_bot, V_top = args
-                params = Gap.Params(rho, theta, jx, jy, h, dh_dx, dh_dy,
-                                    jnp.array([[U_bot, V_bot], [U_top, V_top]]))
+                # rho, theta, jx, jy, h, dh_dx, dh_dy, U_bot, U_top, V_bot, V_top = args
+                params = Gap.Params.from_args(*args)
                 return fun(params)
 
             return mapped_fun
@@ -100,7 +110,7 @@ class Gap:
                 setattr(self, f'tau_{direction}{flag}', vmap2(wrap(getattr(self, f'_tau_{direction}{flag}'))))
 
 
-        for argnum, var in enumerate(['rho', 'theta', 'jx', 'jy', 'h', 'dh_dx', 'dh_dy', 'U_bot' , 'U_top', 'V_bot', 'V_top']):
+        for argnum, var in enumerate(self.Params.ARGS):
 
             for direction in ['xz', 'yz']:
                 setattr(self, f'dtau_{direction}_d{var}', vmap2(grad(wrap(getattr(self, f'_tau_{direction}')), argnums=argnum)))
