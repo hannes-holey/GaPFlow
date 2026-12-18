@@ -49,17 +49,17 @@ class ExplicitSolver:
         self._sol_field = p.fc.get_real_field('solution')
 
         rho_bc_type, rho_bc_vals = sample_bc_spec(p.grid, 0)
-        specs.append(BoundarySpec(p.q[0], 'Q1', rho_bc_type,
+        specs.append(BoundarySpec(p.q[0], rho_bc_type,
                                   rho_bc_vals, p.decomp,
                                   do_exchange=False))
 
         jx_bc_type, jx_bc_vals = sample_bc_spec(p.grid, 1)
-        specs.append(BoundarySpec(p.q[1], 'Q1', jx_bc_type,
+        specs.append(BoundarySpec(p.q[1], jx_bc_type,
                                   jx_bc_vals, p.decomp,
                                   do_exchange=False))
 
         jy_bc_type, jy_bc_vals = sample_bc_spec(p.grid, 2)
-        specs.append(BoundarySpec(p.q[2], 'Q1', jy_bc_type,
+        specs.append(BoundarySpec(p.q[2], jy_bc_type,
                                   jy_bc_vals, p.decomp,
                                   do_exchange=False))
 

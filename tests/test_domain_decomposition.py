@@ -1,6 +1,6 @@
 import pytest
 
-from GaPFlow.parallel import DomainDecomposition
+from GaPFlow.parallel import DomainDecomposition, split_ranks
 import numpy as np
 
 
@@ -71,3 +71,18 @@ def test_grid_vals_periodic(bc_dict):
 
     np.testing.assert_allclose(decomp.yy, np.array([-0.5, 0.5, 1.5, 2.5, 3.5]).reshape((1, -1)) * np.ones([nx + 2, 1]))
     np.testing.assert_allclose(decomp.xx, np.array([-0.5, 0.5, 1.5, 2.5, 3.5]).reshape((-1, 1)) * np.ones([1, ny + 2]))
+
+
+@pytest.mark.parametrize('size, Nx, Ny, expected', [
+    (1, 8, 8, (1, 1)),
+    (2, 16, 16, (1, 2)),   # tie: as before
+    (4, 16, 16, (2, 2)),
+    (2, 200, 1, (2, 1)),   # 1D
+    (4, 200, 1, (4, 1)),
+    (4, 200, 2, (4, 1)),
+    (4, 4, 100, (1, 4)),   # long in y
+    (6, 18, 12, (3, 2)),
+    (2, 3, 3, (1, 2)),     # nothing divides the grid: shortest cuts, tie as before
+])
+def test_split_ranks(size, Nx, Ny, expected):
+    assert split_ranks(size, Nx, Ny) == expected

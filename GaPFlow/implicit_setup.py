@@ -178,6 +178,10 @@ def _boundary_conditions(problem: "Problem") -> dict:
     for side in problem.fem_solver.bcs.sides:
         key = BND_TO_KEY[side]
         rho_type, *flux_types = grid[f'bc_{key}']
+        normal_type = flux_types[0 if side in ('W', 'E') else 1]
+        if not problem.fem_config['equations']['reynolds'] and (rho_type == 'D') == (normal_type == 'D'):
+            raise ValueError(f"boundary {key}: give exactly one of density/pressure and normal mass flux as Dirichlet "
+                             f"condition, got {grid[f'bc_{key}']}")
         values = grid.get(f'bc_{key}_D_val')
         rho, *fluxes = values if isinstance(values, list) else [values] * 3
 

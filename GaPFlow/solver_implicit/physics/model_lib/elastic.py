@@ -72,8 +72,6 @@ def make_elastic_deformation(domain: "DomainDecomposition", prop: dict) -> Tuple
         a = field.pg[0]
         a[:] = u
         domain.exchange_ghosts(field)
-        for ghost, inner in domain.physical_ghosts(1):
-            a[ghost] = a[inner]
         return a.copy()
 
     return defo_fun, _impulse_response(domain, half_space)

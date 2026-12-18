@@ -46,11 +46,13 @@ grid:
     Nx: 8
     Ny: 8
     xW: ['D', 'N', 'N']
-    xE: ['N', 'N', 'N']
-    yS: ['N', 'N', 'N']
-    yN: ['N', 'N', 'N']
+    xE: ['D', 'N', 'N']
+    yS: ['D', 'N', 'N']
+    yN: ['D', 'N', 'N']
     xW_D: 850.0
     xE_D: 850.0
+    yS_D: 850.0
+    yN_D: 850.0
 
 geometry:
     type: circular_contact

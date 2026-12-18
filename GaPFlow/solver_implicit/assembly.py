@@ -52,7 +52,7 @@ class AssemblyTemplate:
     """Precomputed injection template for one (res, [var,] deriv_key) combination."""
     w: NDArray
     entries_per_quad: int
-    nnz: IntArray
+    nnz: IntArray  # entries of all squares, for edge templates of those at the side
 
 
 # Residual, Variable
@@ -123,6 +123,10 @@ class Assembly:
         self.elastic_templates: Dict[str, Dict[tuple, AssemblyTemplate]] = {key: {} for key in H_KEYS}
         self._nnz_cache: Dict[Tuple[str, str], IntArray] = {}
 
+        # Templates for the boundary part of terms with `ibp=True`
+        # {side: {(res, var, depvar_deriv) or (res,): template}}
+        self.edge_templates: Dict[str, Dict[tuple, AssemblyTemplate]] = {}
+
     # ======================================================================
     # Block connectivity — stencil-based
     # ======================================================================
@@ -189,8 +193,8 @@ class Assembly:
         grid_idx = self.grid_idx
 
         m_inner_P2 = grid_idx.index_mask_inner_local_P2
-        m_padded_P2 = grid_idx.index_mask_padded_local_P2()
-        m_padded_P1 = grid_idx.index_mask_padded_local_P1()
+        m_padded_P2 = grid_idx.index_mask_padded_local_P2
+        m_padded_P1 = grid_idx.index_mask_padded_local_P1
 
         inner_pts_2d = np.argwhere(m_inner_P2 >= 0)          # (N, 2)
         inner_idx = m_inner_P2[inner_pts_2d[:, 0], inner_pts_2d[:, 1]]
@@ -412,12 +416,40 @@ class Assembly:
             dd, td = term.deriv_key
             key = (term.res, dd, td)
             if key not in self.assembly_templates:
-                w, entries_per_quad = self._build_res_weighting(term.res, dd, td)
+                w, entries_per_quad = self._build_res_weighting(term.res, td)
                 self.assembly_templates[key] = AssemblyTemplate(
                     w=w,
                     entries_per_quad=entries_per_quad,
                     nnz=self._build_nnz_res(term.res),
                 )
+
+    def build_edge_templates(self, sides: List[str]) -> None:
+        """Precompute injection templates for the boundary part -(N_i * fun * n) of the terms with `ibp=True`.
+
+        Parameters
+        ----------
+        sides : list of str
+            Non-periodic sides ('W', 'E', 'S', 'N') of this rank.
+        """
+        for side in sides:
+            axis = 'x' if side in ('W', 'E') else 'y'
+            normal = -1. if side in ('W', 'S') else 1.
+            element = TaylorHoodQ2Q1(self.element.dx, self.element.dy, side)
+            squares = self.grid_idx.squares_at_side(side)
+
+            def template(weighting, nnz):
+                w, entries_per_quad = weighting
+                nnz_side = nnz.reshape(self.grid_idx.nb_sq, entries_per_quad)[squares].ravel()
+                return AssemblyTemplate(w=-normal * w, entries_per_quad=entries_per_quad, nnz=nnz_side)
+
+            terms = [term for term in self.assembly_terms if term.ibp and term.test_deriv == axis]
+            needed = {(term.res, var, term.depvar_deriv_for(var)) for term in terms for var in term.dep_vars}
+            self.edge_templates[side] = {
+                (res, var, dd): template(self._build_weighting(res, var, dd, None, element), self._get_nnz(res, var))
+                for res, var, dd in needed}
+            self.edge_templates[side] |= {
+                (res,): template(self._build_res_weighting(res, None, element), self._build_nnz_res(res))
+                for res in {term.res for term in terms}}
 
     def build_elastic_templates(self, G3: NDArray, factor: 'str | None' = None) -> None:
         """Precompute injection templates for the Effective Influence Newton
@@ -502,23 +534,24 @@ class Assembly:
         dh_dp_quad_ = dh_dp_quad.repeat(n_res, axis=1).reshape(n_quad, n_var, n_res)
 
         # Assemble weighting and residual shape function vectors
-        area = self.element.sq_area
+        area = self.element.measure
         weights_vec = np.repeat(weights * area * test_scale, n_entries_per_quad)
         res_N_vec = np.tile(res_N, (1, n_var)).ravel()  # shape (n_quad * n_res * n_var,)
 
         return dh_dp_quad_.ravel() * res_N_vec * weights_vec, n_entries_per_quad
 
     def _build_weighting(self, res: str, var: str,
-                         depvar_deriv: str, test_deriv):
+                         depvar_deriv: str, test_deriv, element: 'TaylorHoodQ2Q1 | None' = None):
         """Build shape_weighting for one (res, var, depvar_deriv, test_deriv)
         combination for the tangential matrix.
 
         shape_weighting is applied to one square and repeated for all squares.
         """
+        element = element or self.element
         res_grid, var_grid = self.res_to_grid[res], self.var_to_grid[var]
 
-        res_element = self.element.Q1 if res_grid == 'Q1' else self.element.Q2
-        var_element = self.element.Q1 if var_grid == 'Q1' else self.element.Q2
+        res_element = element.Q1 if res_grid == 'Q1' else element.Q2
+        var_element = element.Q1 if var_grid == 'Q1' else element.Q2
 
         nodes_res = res_element.nodes_per_element
         nodes_var = var_element.nodes_per_element
@@ -542,8 +575,8 @@ class Assembly:
 
         entries_per_quad = nodes_res * nodes_var
 
-        weights = self.element.Quadrature.weights  # shape (nb_quad,)
-        area = self.element.sq_area
+        weights = element.Quadrature.weights  # shape (nb_quad,)
+        area = element.measure
         weights_vec = np.repeat(weights * area * deriv_scale, entries_per_quad)
 
         var_N_vec = var_N.repeat(nodes_res, axis=1).ravel()
@@ -570,8 +603,8 @@ class Assembly:
 
         TO_Q2 = self.grid_idx.sq_TO_inner_P2  # (n_sq, 9)
         TO_Q1 = self.grid_idx.sq_TO_inner_P1  # (n_sq, 4)
-        FROM_Q2 = self.grid_idx.sq_FROM_padded_P2(var)  # (n_sq, 9)
-        FROM_Q1 = self.grid_idx.sq_FROM_padded_P1(var)  # (n_sq, 4)
+        FROM_Q2 = self.grid_idx.sq_FROM_padded_P2  # (n_sq, 9)
+        FROM_Q1 = self.grid_idx.sq_FROM_padded_P1  # (n_sq, 4)
 
         res_sq_to_nodes = TO_Q1 if self.res_to_grid[res] == 'Q1' else TO_Q2  # (n_sq, nodes_res)
         var_sq_to_nodes = FROM_Q1 if self.var_to_grid[var] == 'Q1' else FROM_Q2  # (n_sq, nodes_var)
@@ -585,12 +618,13 @@ class Assembly:
 
         return nnz.ravel().astype(np.int32)
 
-    def _scatter_quad_contribution(self, res_quad_field: NDArray, tmpl: AssemblyTemplate) -> None:
-        """Core of the assembly process; from quadrature values to matrix entries. Steps:
+    @staticmethod
+    def _scatter_quad_contribution(res_quad_field: NDArray, tmpl: AssemblyTemplate, buf: NDArray) -> None:
+        """Core of the assembly process; from quadrature values to matrix or residual entries. Steps:
         - repeat quad values by entries per quad
         - tile shape weighting by number of squares
         - multiply and reduce from per-quad to per-square contributions
-        - accumulate into the nnz buffer
+        - accumulate into the buffer
 
         Parameters
         ----------
@@ -598,9 +632,10 @@ class Assembly:
             shape (n_sq, n_quad_sq)
         tmpl : AssemblyTemplate
             Template for the assembly process
+        buf : NDArray
+            Matrix or residual entries, the last one is for entries that are not valid.
         """
-        nb_sq = self.grid_idx.nb_sq
-        quad_per_sq = self.element.Quadrature.nb_points
+        nb_sq, quad_per_sq = res_quad_field.shape
         sw = tmpl.w
         entries_per_quad = tmpl.entries_per_quad
 
@@ -610,7 +645,7 @@ class Assembly:
 
         ele_vec = q_vec.reshape(-1, quad_per_sq, entries_per_quad).sum(axis=1).reshape(-1)
 
-        np.add.at(self._nnz_buf, tmpl.nnz, ele_vec)
+        np.add.at(buf, tmpl.nnz, ele_vec)
 
     def assemble_matrix(self,
                         quad_fields: Dict[str, NDArray],
@@ -636,7 +671,7 @@ class Assembly:
                 tmpl = self.assembly_templates[key]
 
                 res_quad_field = term.evaluate_deriv(var, *dep_vars)
-                self._scatter_quad_contribution(res_quad_field, tmpl)
+                self._scatter_quad_contribution(res_quad_field, tmpl, self._nnz_buf)
 
             for key, der_h in term.der_h.items():
                 tmpl = self.elastic_templates[key].get((res, td))
@@ -644,16 +679,17 @@ class Assembly:
                     contribution = der_h(*dep_vars)
                     if self.elastic_factor is not None:
                         contribution = contribution * quad_fields[self.elastic_factor]
-                    self._scatter_quad_contribution(contribution, tmpl)
+                    self._scatter_quad_contribution(contribution, tmpl, self._nnz_buf)
 
         return self._nnz_buf[:-1]
 
-    def _build_res_weighting(self, res: str, depvar_deriv: str, test_deriv):
+    def _build_res_weighting(self, res: str, test_deriv, element: 'TaylorHoodQ2Q1 | None' = None):
         """Residual weighting arrays (n_quad_sq * nodes_res,)
         """
+        element = element or self.element
         res_grid = self.res_to_grid[res]
 
-        res_element = self.element.Q1 if res_grid == 'Q1' else self.element.Q2
+        res_element = element.Q1 if res_grid == 'Q1' else element.Q2
 
         nodes_res = res_element.nodes_per_element
 
@@ -669,8 +705,8 @@ class Assembly:
         res_N_vec = res_N.reshape(-1)
 
         # weights compensate for area on square
-        weights = self.element.Quadrature.weights  # shape (nb_quad,)
-        area = self.element.sq_area
+        weights = element.Quadrature.weights  # shape (nb_quad,)
+        area = element.measure
 
         weights_vec = np.repeat(weights * area * factor, nodes_res)
 
@@ -721,28 +757,8 @@ class Assembly:
 
         for term in self.assembly_terms:
 
-            dd, td = term.deriv_key
-            res = term.res
-            nb_sq = self.grid_idx.nb_sq
-            quad_per_tri = self.element.Quadrature.nb_points
-
-            key_res = (res, dd, td)
-
-            tmpl = self.assembly_templates[key_res]
-            nnz = tmpl.nnz
-            entries_per_quad = tmpl.entries_per_quad
-            sw = tmpl.w
-
+            tmpl = self.assembly_templates[(term.res, *term.deriv_key)]
             dep_vars_rhs = [quad_fields[v] for v in term.dep_vars]
-            quad_vals = term.evaluate(*dep_vars_rhs)
-
-            quad_val_vec = np.repeat(quad_vals.flatten(), entries_per_quad)
-            sw_vec = np.tile(sw, nb_sq)
-
-            q_vec = quad_val_vec * sw_vec
-
-            ele_vec = q_vec.reshape(-1, quad_per_tri, entries_per_quad).sum(axis=1).reshape(-1)
-
-            np.add.at(self._rhs_buf, nnz, ele_vec)
+            self._scatter_quad_contribution(term.evaluate(*dep_vars_rhs), tmpl, self._rhs_buf)
 
         return self._rhs_buf[:-1]

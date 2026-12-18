@@ -372,8 +372,11 @@ def create_overview_plot(problem: "Problem", output_path: str) -> None:
     Lx, Ly = problem.grid['Lx'], problem.grid['Ly']
     dx, dy = problem.grid['dx'], problem.grid['dy']
 
-    x = np.linspace(dx / 2, Lx - dx / 2, Nx)
-    y = np.linspace(dy / 2, Ly - dy / 2, Ny)
+    if problem.decomp.node_based:
+        x, y = np.arange(Nx) * dx, np.arange(Ny) * dy
+    else:
+        x = np.linspace(dx / 2, Lx - dx / 2, Nx)
+        y = np.linspace(dy / 2, Ly - dy / 2, Ny)
     X, Y = np.meshgrid(x, y, indexing='ij')
 
     # Number of discrete color levels for sharp boundaries

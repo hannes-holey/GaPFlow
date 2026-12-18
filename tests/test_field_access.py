@@ -65,12 +65,12 @@ fem_solver:
         cavitation: False
 """
 
-N, P, D = "['N', 'D', 'D']", "['P', 'P', 'P']", "['D', 'D', 'D']"
+P, DX, DY = "['P', 'P', 'P']", "['D', 'N', 'D']", "['D', 'D', 'N']"
 PERIODIC = [(False, False), (False, True), (True, False), (True, True)]
 
 
 def _make_problem(periodic):
-    bcs = [P if per else D for per in periodic]
+    bcs = [P if per else d for per, d in zip(periodic, (DX, DY))]
     values = ''.join(f"\n    {side}_D: 850." for per, sides in zip(periodic, (('xE', 'xW'), ('yS', 'yN')))
                      if not per for side in sides)
     return Problem.from_string(CONFIG.format(x=bcs[0], y=bcs[1], dirichlet=values.strip() or 'dim: 2'))
@@ -93,7 +93,7 @@ def _grid(qfm, name):
 
 
 def _global_padded(qfm, name, values):
-    """Expected storage for global inner `values`: periodic or zero gradient."""
+    """Expected storage for global inner `values`: periodic or copy of the boundary node."""
     g = _grid(qfm, name)[0]
     d = qfm.decomp
     out = np.pad(values, ((g, g), (0, 0)), mode='wrap' if d.periodic_x else 'edge')
@@ -120,14 +120,15 @@ def test_set_padded(qfm, name):
     d = qfm.decomp
     rng = np.random.default_rng(0)
     expected = _global_padded(qfm, name, rng.random(shape))
-    # arbitrary ghost values at the non-periodic boundaries
+    # arbitrary ghost values at the non-periodic boundaries are replaced
+    given = expected.copy()
     if not d.periodic_x:
-        expected[:g], expected[-g:] = -1., -2.
+        given[:g], given[-g:] = -1., -2.
     if not d.periodic_y:
-        expected[:, :g], expected[:, -g:] = -3., -4.
+        given[:, :g], given[:, -g:] = -3., -4.
     root = d.rank == 0
 
-    for value, scatter in [(expected[part], False), (expected, True), (expected if root else None, True)]:
+    for value, scatter in [(given[part], False), (given, True), (given if root else None, True)]:
         qfm.nf(name)[:] = np.nan
         qfm.set_field(name, value, scatter=scatter, padded=True)
         np.testing.assert_array_equal(qfm.nf(name), expected[part])
@@ -183,7 +184,11 @@ def test_gradient(qfm, name, axis):
     qfm.set_field(name, values, scatter=True)
 
     spacing = getattr(qfm, f'd{axis}') / (2 if name == 'jx' else 1)
-    expected = np.gradient(_global_padded(qfm, name, values), spacing, axis='xy'.index(axis))[g:-g, g:-g]
+    i = 'xy'.index(axis)
+    if (qfm.decomp.periodic_x, qfm.decomp.periodic_y)[i]:
+        expected = np.gradient(_global_padded(qfm, name, values), spacing, axis=i)[g:-g, g:-g]
+    else:  # one-sided at the boundary nodes
+        expected = np.gradient(values, spacing, axis=i, edge_order=2 if name == 'jx' else 1)
 
     gathered = qfm.get_field(f'd_d{axis}_{name}', gather=True)
     padded = qfm.get_field(f'd_d{axis}_{name}', gather=True, padded=True)

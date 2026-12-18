@@ -110,13 +110,13 @@ cav_squeeze = term(
     })
 
 cav_flux_x = term(
-    name='hans.mass.cav_flux_x', res='mass', test_deriv='x',
+    name='hans.mass.cav_flux_x', res='mass', test_deriv='x', ibp=True,
     pde=FLUX, label='Flux', part='1/4: x (IBP)',
     fun=lambda jx: jx,
     der={'jx': lambda: 1.0})
 
 cav_flux_y = term(
-    name='hans.mass.cav_flux_y', res='mass', test_deriv='y',
+    name='hans.mass.cav_flux_y', res='mass', test_deriv='y', ibp=True,
     pde=FLUX, label='Flux', part='2/4: y (IBP)',
     fun=lambda jy: jy,
     der={'jy': lambda: 1.0})

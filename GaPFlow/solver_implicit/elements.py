@@ -23,6 +23,7 @@
 #
 
 from functools import cached_property
+from typing import Optional
 import numpy as np
 from muGrid import GenericLinearOperator
 import numpy.typing as npt
@@ -91,11 +92,12 @@ class TaylorHoodQ2Q1:
         (1, 0), (1, -1), (1, 1), (1, -2), (1, 2)
     ]
 
-    def __init__(self, dx: float, dy: float):
+    def __init__(self, dx: float, dy: float, side: Optional[str] = None):
+        """With `side` ('W', 'E', 'S', 'N') the quadrature points are on this side of the square."""
         self.dx = dx
         self.dy = dy
-        self.sq_area = dx * dy
-        self.Quadrature = Quadrature3x3Points()
+        self.Quadrature = QuadratureSide(side) if side else Quadrature3x3Points()
+        self.measure = {'W': dy, 'E': dy, 'S': dx, 'N': dx}[side] if side else dx * dy
         self.Q1 = self.Q1(self.Quadrature)
         self.Q2 = self.Q2(self.Quadrature)
 
@@ -331,6 +333,18 @@ class Quadrature3x3Points:
     weights = np.array([_w0 * _w0, _w1 * _w0, _w2 * _w0,
                         _w0 * _w1, _w1 * _w1, _w2 * _w1,
                         _w0 * _w2, _w1 * _w2, _w2 * _w2])
+
+
+class QuadratureSide:
+    """3-point Gauss-Legendre rule on one side of the reference square."""
+
+    nb_points = 3
+    weights = np.array([5 / 18, 8 / 18, 5 / 18])
+
+    def __init__(self, side: str):
+        s = 0.5 + np.array([-1, 0, 1]) * np.sqrt(3 / 5) / 2
+        fixed = np.full(3, 0. if side in ('W', 'S') else 1.)
+        self.coordinates = np.column_stack([fixed, s] if side in ('W', 'E') else [s, fixed])
 
 
 class QuadOperator:

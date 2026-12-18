@@ -22,7 +22,7 @@
 # SOFTWARE.
 #
 
-from functools import cached_property, lru_cache
+from functools import cached_property
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -30,7 +30,6 @@ import numpy.typing as npt
 
 if TYPE_CHECKING:
     from ..parallel import DomainDecomposition
-    from .boundary import BoundaryConditions
 
 NDArray = npt.NDArray[np.floating]
 IntArray = npt.NDArray[np.signedinteger]
@@ -39,20 +38,18 @@ IntArray = npt.NDArray[np.signedinteger]
 class GridIndexManager:
     """Index masks and square connectivity for P2P1 assembly.
 
+    The squares between the boundary nodes and the ghosts at non-periodic sides are outside the domain: they have no
+    inner nodes (-1 in `sq_TO_inner_*`).
+
     Parameters
     ----------
     decomp : DomainDecomposition
         Must have been initialised with solver='fem'.
-    bcs : BoundaryConditions
-        Used to look up per-variable BC types.
     """
 
-    def __init__(self,
-                 decomp: "DomainDecomposition",
-                 bcs: "BoundaryConditions"):
+    def __init__(self, decomp: "DomainDecomposition"):
 
         self.decomp = decomp
-        self.bcs = bcs
 
         # node counts
         Nx_P1, Ny_P1 = decomp.nb_subdomain_grid_pts
@@ -80,14 +77,6 @@ class GridIndexManager:
         self.sq_y_arr_P2 = self.sq_y_arr_P1 * 2
 
     # ======================================================================
-    # Helper
-    # ======================================================================
-
-    def is_neumann(self, side: str, var: str) -> bool:
-        """Check if a variable has Neumann BC on a given side."""
-        return self.bcs.is_neumann(var, side)
-
-    # ======================================================================
     # P1 index masks
     # ======================================================================
 
@@ -104,20 +93,14 @@ class GridIndexManager:
             (self.Nx_P1_inner, self.Ny_P1_inner), order='F')
         return mask
 
-    @lru_cache(maxsize=None)
-    def index_mask_padded_local_P1(self, var: str = '') -> IntArray:
-        """Local contributor indices for mass flux grid, shape (Nx_P2_padded, Ny_P2_padded).
+    @cached_property
+    def index_mask_padded_local_P1(self) -> IntArray:
+        """Local contributor indices for the Q1 grid, shape (Nx_P1_padded, Ny_P1_padded).
 
-        - serial + periodic: wrap around (both ghost layers)
+        - serial + periodic: wrap around
         - inter-subdomain ghost nodes: new sequential indices
-        - Neumann ghost nodes: forward both layers to adjacent inner node
 
-        Effectively, only Dirichlet ghost nodes remain -1.
-
-        Parameters
-        ----------
-        var : str
-            Variable name for Neumann forwarding. If empty, no forwarding.
+        Ghosts at non-periodic sides remain -1.
         """
         mask = self.index_mask_inner_local_P1.copy()
         decomp = self.decomp
@@ -145,30 +128,19 @@ class GridIndexManager:
         mask[ghost_coords[:, 0], ghost_coords[:, 1]] = np.arange(
             nb_inner_P1, nb_inner_P1 + len(ghost_coords), dtype=np.int32)
 
-        # Neumann forwarding
-        if var:
-            if decomp.bc_at_W and self.is_neumann('W', var):
-                mask[0, :] = mask[1, :]
-            if decomp.bc_at_E and self.is_neumann('E', var):
-                mask[self.Nx_P1_padded - 1, :] = mask[self.Nx_P1_padded - 2, :]
-            if decomp.bc_at_S and self.is_neumann('S', var):
-                mask[:, 0] = mask[:, 1]
-            if decomp.bc_at_N and self.is_neumann('N', var):
-                mask[:, self.Ny_P1_padded - 1] = mask[:, self.Ny_P1_padded - 2]
-
         return mask
 
     @cached_property
     def nb_contributors_P1(self) -> int:
         """Number of unique contributor indices on the density grid."""
-        mask = self.index_mask_padded_local_P1()
+        mask = self.index_mask_padded_local_P1
         valid = mask[mask >= 0]
         return int(np.max(valid)) + 1
 
     @cached_property
     def l2g_list_P1(self) -> IntArray:
         """Local-to-global mapping for density contributors, shape (nb_contributors_P1,)."""
-        mask_local = self.index_mask_padded_local_P1()
+        mask_local = self.index_mask_padded_local_P1
         mask_global = self.decomp.index_mask_padded_global
         l2g = np.zeros(self.nb_contributors_P1, dtype=np.int32)
         valid = mask_local >= 0
@@ -192,20 +164,14 @@ class GridIndexManager:
             (self.Nx_P2_inner, self.Ny_P2_inner), order='F')
         return mask
 
-    @lru_cache(maxsize=None)
-    def index_mask_padded_local_P2(self, var: str = '') -> IntArray:
-        """Local contributor indices for mass flux grid, shape (Nx_P2_padded, Ny_P2_padded).
+    @cached_property
+    def index_mask_padded_local_P2(self) -> IntArray:
+        """Local contributor indices for the Q2 grid, shape (Nx_P2_padded, Ny_P2_padded).
 
         - serial + periodic: wrap around (both ghost layers)
         - inter-subdomain ghost nodes: new sequential indices
-        - Neumann ghost nodes: forward both layers to adjacent inner node
 
-        Effectively, only Dirichlet ghost nodes remain -1.
-
-        Parameters
-        ----------
-        var : str
-            Variable name for Neumann forwarding. If empty, no forwarding.
+        Ghosts at non-periodic sides remain -1.
         """
         mask = self.index_mask_inner_local_P2.copy()
         decomp = self.decomp
@@ -237,39 +203,43 @@ class GridIndexManager:
         mask[ghost_coords[:, 0], ghost_coords[:, 1]] = np.arange(
             nb_inner_P2, nb_inner_P2 + len(ghost_coords), dtype=np.int32)
 
-        # Neumann forwarding
-        if var:
-            if decomp.bc_at_W and self.is_neumann('W', var):
-                mask[1, :] = mask[2, :]
-                mask[0, :] = mask[2, :]
-            if decomp.bc_at_E and self.is_neumann('E', var):
-                mask[self.Nx_P2_padded - 2, :] = mask[self.Nx_P2_padded - 3, :]
-                mask[self.Nx_P2_padded - 1, :] = mask[self.Nx_P2_padded - 3, :]
-            if decomp.bc_at_S and self.is_neumann('S', var):
-                mask[:, 1] = mask[:, 2]
-                mask[:, 0] = mask[:, 2]
-            if decomp.bc_at_N and self.is_neumann('N', var):
-                mask[:, self.Ny_P2_padded - 2] = mask[:, self.Ny_P2_padded - 3]
-                mask[:, self.Ny_P2_padded - 1] = mask[:, self.Ny_P2_padded - 3]
-
         return mask
 
     @cached_property
     def nb_contributors_P2(self) -> int:
         """Number of unique contributor indices on the mass flux grid."""
-        mask = self.index_mask_padded_local_P2()
+        mask = self.index_mask_padded_local_P2
         valid = mask[mask >= 0]
         return int(np.max(valid)) + 1
 
     @cached_property
     def l2g_list_P2(self) -> IntArray:
         """Local-to-global mapping for mass flux contributors, shape (nb_contributors_P2,)."""
-        mask_local = self.index_mask_padded_local_P2()
+        mask_local = self.index_mask_padded_local_P2
         mask_global = self.decomp.index_mask_padded_global_P2
         l2g = np.zeros(self.nb_contributors_P2, dtype=np.int32)
         valid = mask_local >= 0
         l2g[mask_local[valid]] = mask_global[valid]
         return l2g
+
+    # ======================================================================
+    # Squares at the physical boundaries
+    # ======================================================================
+
+    def _squares_in_layer(self, side: str, k: int) -> npt.NDArray[np.bool_]:
+        """Mask of the k-th layer of squares from a side, shape (nb_sq,)."""
+        index, n = (self.sq_x_arr_P1, self.sq_per_row) if side in ('W', 'E') else (self.sq_y_arr_P1, self.sq_per_col)
+        return index == (k if side in ('W', 'S') else n - 1 - k)
+
+    @cached_property
+    def squares_outside(self) -> npt.NDArray[np.bool_]:
+        """Mask of the squares between the boundary nodes and the ghosts at the non-periodic sides, shape (nb_sq,)."""
+        sides = [side for side in ('W', 'E', 'S', 'N') if getattr(self.decomp, f'bc_at_{side}')]
+        return np.any([np.zeros(self.nb_sq, bool), *(self._squares_in_layer(side, 0) for side in sides)], axis=0)
+
+    def squares_at_side(self, side: str) -> IntArray:
+        """Indices of the first layer of squares inside the domain."""
+        return np.flatnonzero(self._squares_in_layer(side, 1))
 
     # ======================================================================
     # Square corner connectivity
@@ -284,23 +254,19 @@ class GridIndexManager:
         m = self.index_mask_inner_local_P1
         sx = self.sq_x_arr_P1
         sy = self.sq_y_arr_P1
-        return np.column_stack([
+        nodes = np.column_stack([
             m[sx, sy],   # bl
             m[sx + 1, sy],   # br
             m[sx, sy + 1],   # tl
             m[sx + 1, sy + 1],   # tr
         ])
+        nodes[self.squares_outside] = -1
+        return nodes
 
-    @lru_cache(maxsize=None)
-    def sq_FROM_padded_P1(self, var: str) -> IntArray:
-        """Contributor indices for P1 square corners, shape (nb_sq, 4).
-
-        Parameters
-        ----------
-        var : str
-            Variable name for Neumann BC handling.
-        """
-        m = self.index_mask_padded_local_P1(var)
+    @cached_property
+    def sq_FROM_padded_P1(self) -> IntArray:
+        """Contributor indices for P1 square corners, shape (nb_sq, 4)."""
+        m = self.index_mask_padded_local_P1
         sx = self.sq_x_arr_P1
         sy = self.sq_y_arr_P1
         return np.column_stack([
@@ -319,7 +285,7 @@ class GridIndexManager:
         m = self.index_mask_inner_local_P2
         sx = self.sq_x_arr_P2
         sy = self.sq_y_arr_P2
-        return np.column_stack([
+        nodes = np.column_stack([
             m[sx, sy],   # bl  (0,0)
             m[sx + 2, sy],   # br  (2,0)
             m[sx, sy + 2],   # tl  (0,2)
@@ -330,17 +296,13 @@ class GridIndexManager:
             m[sx + 1, sy + 2],   # tm  (1,2)
             m[sx + 2, sy + 1],   # mr  (2,1)
         ])
+        nodes[self.squares_outside] = -1
+        return nodes
 
-    @lru_cache(maxsize=None)
-    def sq_FROM_padded_P2(self, var: str) -> IntArray:
-        """Contributor indices for P2 square nodes, shape (nb_sq, 9).
-
-        Parameters
-        ----------
-        var : str
-            Variable name for Neumann BC handling.
-        """
-        m = self.index_mask_padded_local_P2(var)
+    @cached_property
+    def sq_FROM_padded_P2(self) -> IntArray:
+        """Contributor indices for P2 square nodes, shape (nb_sq, 9)."""
+        m = self.index_mask_padded_local_P2
         sx = self.sq_x_arr_P2
         sy = self.sq_y_arr_P2
         return np.column_stack([

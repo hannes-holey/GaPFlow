@@ -87,9 +87,7 @@ class BoundarySpec:
     Attributes
     ----------
     field : Field
-        The muGrid field this BC spec applies to.
-    grid_type : str
-        'Q1' or 'Q2', determines ghost depth.
+        The muGrid field this BC spec applies to (ghost depth 1).
     bc_type : List[str]
         BC types per boundary in BND_IDX order: 'D', 'N', or 'P'.
     bc_vals : List[float]
@@ -100,14 +98,12 @@ class BoundarySpec:
 
     def __init__(self,
                  field,
-                 grid_type: str,
                  bc_type: List[str],
                  bc_vals: List[float],
                  decomp: "DomainDecomposition",
                  do_exchange: bool = True):
 
         self.field = field
-        self.grid_type = grid_type
         self.bc_type = bc_type
         self.decomp = decomp
         self.do_exchange = do_exchange
@@ -119,10 +115,7 @@ class BoundarySpec:
 
     def _make_arrays(self):
         """Create arrays for the values at each boundary."""
-        if self.grid_type == 'Q2':
-            Nx, Ny = self.decomp.local_shape_padded_P2
-        else:
-            Nx, Ny = self.decomp.local_shape_padded
+        Nx, Ny = self.decomp.local_shape_padded
         self.arr = {
             'W': np.zeros((1, Ny)),
             'E': np.zeros((1, Ny)),
@@ -156,13 +149,6 @@ class GhostUpdater:
     def _get_d_cell(self, bnd: str) -> float:
         return self.dx if bnd in ('W', 'E') else self.dy
 
-    def _get_ghost_slices(self, bnd: str, grid_type: str):
-        s_2, s_1, s_0 = [offset_to_slice(bnd, k) for k in [2, 1, 0]]
-        if grid_type == 'Q1':
-            return s_1, s_1, s_0
-        else:
-            return s_2, s_1, s_0
-
     def update(self) -> None:
         """Perform ghost exchange and BC application for all specs."""
         self.exchange()
@@ -172,35 +158,21 @@ class GhostUpdater:
         """Exchange the ghosts of all fields between ranks and at periodic boundaries."""
         for bc_spec in self.specs:
             if bc_spec.do_exchange:
-                if bc_spec.grid_type == 'Q1':
-                    self.decomp.exchange_ghosts(bc_spec.field)
-                else:
-                    self.decomp.exchange_ghosts_P2(bc_spec.field)
+                self.decomp.exchange_ghosts(bc_spec.field)
 
     def apply(self) -> None:
         """Write the ghosts at the non-periodic boundaries."""
         for bc_spec in self.specs:
             field = bc_spec.field.pg[0] if hasattr(bc_spec.field, 'pg') else bc_spec.field
-            grid_type = bc_spec.grid_type
 
             for bnd in bc_spec.bnds:
                 if not self.decomp.owns_boundary(bnd):
                     continue
 
-                interior, ghost_middle, ghost_outer = self._get_ghost_slices(bnd, grid_type)
+                ghost, interior = offset_to_slice(bnd, 0), offset_to_slice(bnd, 1)
                 bc_arr = bc_spec.arr[bnd]
-                inner = field[interior]
-                d_cell = self._get_d_cell(bnd)
 
                 if bc_spec.get_bc_type(bnd) == 'D':
-                    if grid_type == 'Q1':
-                        field[ghost_outer] = bc_arr
-                    else:
-                        field[ghost_middle] = bc_arr
-                        field[ghost_outer] = bc_arr
+                    field[ghost] = bc_arr
                 else:
-                    if grid_type == 'Q1':
-                        field[ghost_outer] = inner + d_cell * bc_arr
-                    else:
-                        field[ghost_middle] = inner + d_cell / 2 * bc_arr
-                        field[ghost_outer] = inner + d_cell * bc_arr
+                    field[ghost] = field[interior] + self._get_d_cell(bnd) * bc_arr

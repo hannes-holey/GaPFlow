@@ -82,7 +82,7 @@ def _problem(equations=REYNOLDS, y="'P', 'P', 'P'"):
 # -----------------------------------------------------------------------------
 
 def test_function_arguments():
-    """Coordinates at the ghost node, everything else at the first inner node, current values."""
+    """Everything at the boundary node, current values."""
     problem = _problem(HANS)
     solver, fields, d = problem.fem_solver, problem.fem_solver.fields, problem.decomp
     args = {}
@@ -98,25 +98,27 @@ def test_function_arguments():
         assert not args
         return
     assert args.pop('t') == pytest.approx(3e-3)
-    np.testing.assert_array_equal(args.pop('x_physical'), d.xx[-1:])
-    np.testing.assert_array_equal(args.pop('y_norm'), d.yy_norm[-1:])
+    np.testing.assert_array_equal(args.pop('x_physical'), d.xx[-2])
+    np.testing.assert_array_equal(args.pop('y_norm'), d.yy_norm[-2])
     args.pop('p_prev')
     for name, a in args.items():
-        np.testing.assert_allclose(a, fields.get(name, 'node')[-2:-1], rtol=1e-12, err_msg=name)
+        np.testing.assert_allclose(a, fields.get(name, 'node')[-2], rtol=1e-12, err_msg=name)
 
 
 def test_function_on_both_grids():
     """Values along the side: exact at the Q1 nodes, interpolated to the Q2 nodes."""
-    problem = _problem(HANS, y="'N', 'N', 'N'")
+    problem = _problem(HANS)
     solver, d = problem.fem_solver, problem.decomp
     solver.bcs.set('p', 'W', 'D', lambda y_norm: 1e5 * (1. + y_norm))
-    solver.bcs.set('jx', 'W', 'D', lambda y_norm: 10. * y_norm)
+    solver.bcs.set('jx', 'E', 'D', lambda y_norm: 10. * y_norm)
+    solver.bcs.set('p', 'E', 'N', 0.)
     problem.run()
     if d.is_at_xW:
-        np.testing.assert_allclose(solver.fields.nf('p')[0], 1e5 * (1. + d.yy_norm[0]))
-        jx = solver.fields.nf('jx')
-        np.testing.assert_array_equal(jx[0], jx[1])
-        assert np.all(np.diff(jx[0]) > 0.) and np.max(np.abs(np.diff(jx[0], 2))) < 10. * problem.decomp.dy / 0.1
+        np.testing.assert_allclose(solver.fields.nf('p')[1, 1:-1], 1e5 * (1. + d.yy_norm[1, 1:-1]))
+    if d.is_at_xE:
+        jx = solver.fields.nf('jx')[-3, 2:-2]
+        np.testing.assert_allclose(jx[::2], 10. * d.yy_norm[-2, 1:-1])
+        np.testing.assert_allclose(jx[1:-1:2], (jx[:-2:2] + jx[2::2]) / 2)
 
 
 def test_time():
@@ -142,16 +144,16 @@ def test_time():
 # User-defined DOF
 # -----------------------------------------------------------------------------
 
-diffusion_x = term(name='tracer.diffusion_x', res='tracer', test_deriv='x', pde='-d2c/dx2', label='Diffusion',
+diffusion_x = term(name='tracer.diffusion_x', res='tracer', test_deriv='x', ibp=True, pde='-d2c/dx2', label='Diffusion',
                    fun=lambda d_dx_c: d_dx_c, der={'d_dx_c': lambda: 1.})
-diffusion_y = term(name='tracer.diffusion_y', res='tracer', test_deriv='y', pde='-d2c/dy2', label='Diffusion',
+diffusion_y = term(name='tracer.diffusion_y', res='tracer', test_deriv='y', ibp=True, pde='-d2c/dy2', label='Diffusion',
                    fun=lambda d_dy_c: d_dy_c, der={'d_dy_c': lambda: 1.})
 TRACER = TermSet('TRACER', dofs=[Dof('c', grid='Q1', res='tracer')], terms=[diffusion_x, diffusion_y])
 
 
 @pytest.mark.parametrize('type_E, value_E', [('D', 1.), ('N', 5.), ('N', lambda c_out: c_out)])
 def test_user_dof(type_E, value_E):
-    """Linear profile between the ghost node in the west (c = 0) and the condition in the east."""
+    """Linear profile between the boundary node in the west (c = 0) and the condition in the east."""
     problem = _problem()
     solver = problem.fem_solver
     solver.equations.add(TRACER)
@@ -159,10 +161,70 @@ def test_user_dof(type_E, value_E):
     solver.bcs.set('c', 'W', 'D', 0.)
     solver.bcs.set('c', 'E', type_E, value_E)
     problem.run()
-    dx = problem.decomp.dx
-    slope = 1. / (0.1 + dx) if type_E == 'D' else 5.
-    np.testing.assert_allclose(solver.fields.get_field('c'), slope * (problem.decomp.xx[1:-1, 1:-1] + dx / 2),
-                               rtol=1e-6)
+    slope = 1. / 0.1 if type_E == 'D' else 5.
+    np.testing.assert_allclose(solver.fields.get_field('c'), slope * problem.decomp.xx[1:-1, 1:-1], atol=1e-6)
+
+
+# -----------------------------------------------------------------------------
+# Switched per node
+# -----------------------------------------------------------------------------
+
+def _tracer(**condition_W):
+    """Tracer with a condition in the west and c = 0 in the east, after the run."""
+    problem = _problem()
+    solver = problem.fem_solver
+    solver.equations.add(TRACER)
+    solver.bcs.set('c', 'W', **condition_W)
+    solver.bcs.set('c', 'E', 'D', 0.)
+    problem.run()
+    return problem, solver
+
+
+@pytest.mark.parametrize('plain, switched', [
+    (dict(type='D', value=1.), dict(where=lambda x_norm: x_norm > -1., then=('D', 1.), otherwise=('N', 3.))),
+    (dict(type='N', value=-5.), dict(where=lambda x_norm: x_norm > -1., then=('N', -5.), otherwise=('D', 3.))),
+    (dict(type='N', value=-5.), dict(where=lambda x_norm: x_norm < -1., then=('D', 3.), otherwise=('N', -5.))),
+])
+def test_switched_on_all_nodes(plain, switched):
+    """The same as the plain condition if `where` selects all or no nodes."""
+    c_plain = _tracer(**plain)[1].fields.get_field('c')
+    c_switched = _tracer(**switched)[1].fields.get_field('c')
+    np.testing.assert_allclose(c_switched, c_plain, rtol=1e-12, atol=1e-14)
+
+
+def test_switched_per_node():
+    """Dirichlet nodes from `where`, frozen per time step (here they move with the time), the other nodes Neumann with
+    their value on the full side."""
+    def where(t, y_norm):
+        return y_norm < 100. * t + 0.05
+
+    problem, solver = _tracer(where=where, then=('D', 1.), otherwise=('N', -2.))
+    d, c = problem.decomp, solver.fields.nf('c')
+    R = solver.get_R(solver.get_q_nodal())
+    assert np.abs(R[solver._sol_slices['c']]).max() < 1e-10
+
+    inner = slice(1, -1)
+    expected = d.yy_norm[1] < 0.35
+    assert d.comm.allreduce(int(expected[inner].sum()) if d.is_at_xW else 0, op=MPI.SUM) > 0
+    if d.is_at_xW:
+        np.testing.assert_array_equal(solver.bcs.dirichlet['c', 'W'], expected)
+        np.testing.assert_allclose(c[1, inner][expected[inner]], 1.)
+        assert np.all(np.abs(c[1, inner][~expected[inner]] - 1.) > 1e-3)
+        np.testing.assert_array_equal(solver.bcs.neumann_values['c', 'W'], -2.)
+
+
+def test_switched_errors():
+    problem = _problem()
+    bcs = problem.fem_solver.bcs
+    with pytest.raises(ValueError, match='not `type` and `value`'):
+        bcs.set('p', 'W', 'D', 1e5, where=lambda x_norm: x_norm > 0., then=('D', 1.), otherwise=('N', 0.))
+    with pytest.raises(ValueError, match='give `then` and `otherwise`'):
+        bcs.set('p', 'W', where=lambda x_norm: x_norm > 0., then=('D', 1.))
+    with pytest.raises(ValueError, match="type 'D' or 'N'"):
+        bcs.set('p', 'W', where=lambda x_norm: x_norm > 0., then=('D', 1.), otherwise=('R', 0.))
+    problem._pre_run()
+    with pytest.raises(RuntimeError, match='type cannot be changed'):
+        bcs.set('p', 'W', where=lambda x_norm: x_norm > 0., then=('D', 1e5), otherwise=('N', 0.))
 
 
 # -----------------------------------------------------------------------------

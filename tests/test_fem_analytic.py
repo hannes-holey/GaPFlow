@@ -43,6 +43,11 @@ def _geo_grid_1d(L, N):
     return np.linspace(d / 2, L - d / 2, N)
 
 
+def _x_nodes(grid):
+    """Global x-coordinates of the nodes of the implicit solver."""
+    return np.arange(grid['Nx']) * grid['dx']
+
+
 def _regen_conv_slider_pocket_1d(problem, Nx_geo=None):
     g = problem.grid
     Nx, Ny, Lx = g['Nx'], g['Ny'], g['Lx']
@@ -56,7 +61,7 @@ def _regen_conv_slider_pocket_1d(problem, Nx_geo=None):
     h_geo = hmax - (hmax - hmin) * x_geo / Lx
     h_geo[(x_geo >= x_p_start) & (x_geo < x_p_end)] += h_pock
 
-    x_fem = np.linspace(g['dx'] / 2, Lx - g['dx'] / 2, Nx)
+    x_fem = _x_nodes(g)
     h1d = np.interp(x_fem, x_geo, h_geo)
     problem.solver.fields.set_field('h_init', np.tile(h1d[:, np.newaxis], (1, Ny)), scatter=True)
 
@@ -83,7 +88,7 @@ def _regen_twin_parabolic_slider(problem, Nx_geo=None):
     x2_half = 0.5 * (x_s2_end - x_s2_start)
     h_geo[mask2] = hmin2 + (hmax - hmin2) * ((x_geo[mask2] - x2_mid) / x2_half) ** 2
 
-    x_fem = np.linspace(g['dx'] / 2, Lx - g['dx'] / 2, Nx)
+    x_fem = _x_nodes(g)
     h1d = np.interp(x_fem, x_geo, h_geo)
     problem.solver.fields.set_field('h_init', np.tile(h1d[:, np.newaxis], (1, Ny)), scatter=True)
 
@@ -107,7 +112,7 @@ def _regen_twin_parabolic_slider_id(problem, Nx_geo=None):
     x2_mid = L_slider + L_slider / 2.0
     h_geo[mask2] = hmin + (hmax - hmin) * ((x_geo[mask2] - x2_mid) / (L_slider / 2.0)) ** 2
 
-    x_fem = np.linspace(g['dx'] / 2, Lx - g['dx'] / 2, Nx)
+    x_fem = _x_nodes(g)
     h1d = np.interp(x_fem, x_geo, h_geo)
     problem.solver.fields.set_field('h_init', np.tile(h1d[:, np.newaxis], (1, Ny)), scatter=True)
 
@@ -185,8 +190,12 @@ def _run_fem(case_name: str):
     params = {**FEM2D_DEFAULTS, "rho_bc": case["rho_bc"]}
     problem = Problem.from_string(template.format(**params))
     problem.run()
-    rho = problem.q[0][1:-1, 0].copy()
-    jx = problem.q[1][1:-1, 0].copy()
+    g = problem.grid
+    # the explicit reference is on the cell centres
+    x = (np.arange(g['Nx']) + 0.5) * g['Lx'] / g['Nx']
+    period = g['Lx'] if case['bc_type'] == 'periodic' else None
+    rho = np.interp(x, _x_nodes(g), problem.q[0][1:-1, 0], period=period)
+    jx = np.interp(x, _x_nodes(g), problem.q[1][1:-1, 0], period=period)
     return rho, jx
 
 
@@ -234,8 +243,7 @@ def poiseuille_problem():
 def test_poiseuille_velocity_profile(poiseuille_problem):
     """In-plane viscous diffusion (R23xy, R23yx) driven by body force.
 
-    jx/jy Dirichlet BCs use the mirror formula: effective wall at the cell face
-    (y=0, y=Ly), not at the ghost cell center.
+    jx/jy Dirichlet BCs at the boundary nodes, walls at y=0 and y=Ly.
     """
     p = poiseuille_problem
     rho = p.q[0][1:-1, 1:-1]
@@ -243,12 +251,11 @@ def test_poiseuille_velocity_profile(poiseuille_problem):
     vx = (jx / rho).mean(axis=0)
 
     Ly, Ny = p.grid["Ly"], p.grid["Ny"]
-    dy = Ly / Ny
     mu = p.prop["shear"]
     f_x = p.prop["force_x"]
     rho_m = rho.mean()
 
-    y = np.linspace(dy / 2, Ly - dy / 2, Ny)
+    y = np.arange(Ny) * p.grid["dy"]
     u_ana = (rho_m * f_x) / (2 * mu) * y * (Ly - y)
 
     l2_err = compute_l2_error(vx, u_ana)
@@ -269,8 +276,7 @@ def couette_problem():
 def test_couette_velocity_profile(couette_problem):
     """In-plane viscous diffusion (R23xy, R23yx) driven by wall motion.
 
-    jx/jy Dirichlet BCs use the mirror formula: effective wall at the cell face
-    (y=0, y=Ly), not at the ghost cell center.
+    jx/jy Dirichlet BCs at the boundary nodes, walls at y=0 and y=Ly.
     """
     p = couette_problem
     rho = p.q[0][1:-1, 1:-1]
@@ -278,11 +284,10 @@ def test_couette_velocity_profile(couette_problem):
     vx = (jx / rho).mean(axis=0)
 
     Ly, Ny = p.grid["Ly"], p.grid["Ny"]
-    dy = Ly / Ny
     rho_m = rho.mean()
     U_wall = p.grid["bc_yN_D_val"][1] / rho_m
 
-    y = np.linspace(dy / 2, Ly - dy / 2, Ny)
+    y = np.arange(Ny) * p.grid["dy"]
     u_ana = U_wall * y / Ly
 
     l2_err = compute_l2_error(vx, u_ana)
@@ -329,7 +334,7 @@ def test_bernoulli_velocity_ratio(bernoulli_problem):
     rho_b = p.q[0][1:-1, 1:-1]
     jx_b = p.q[1][1:-1, 1:-1]
     dx = p.grid["dx"]
-    x_b = np.arange(rho_b.shape[0]) * dx + dx / 2
+    x_b = np.arange(rho_b.shape[0]) * dx
     j_center = rho_b.shape[1] // 2
     vx_b = jx_b[:, j_center] / rho_b[:, j_center]
 
@@ -346,7 +351,7 @@ def test_bernoulli_pressure_drop(bernoulli_problem):
     p = bernoulli_problem
     rho_b = p.q[0][1:-1, 1:-1]
     dx = p.grid["dx"]
-    x_b = np.arange(rho_b.shape[0]) * dx + dx / 2
+    x_b = np.arange(rho_b.shape[0]) * dx
     j_center = rho_b.shape[1] // 2
     p_b = np.asarray(eos_pressure(rho_b[:, j_center], p.prop))
 
@@ -373,9 +378,9 @@ def _load_ref_pressure(csv_path, ref_x_scale, ref_p_scale):
 
 
 def _fem_pressure_1d(problem):
-    """Return (x_metres, p_Pa) on cell-centre grid, averaged over y."""
+    """Return (x_metres, p_Pa) at the nodes, averaged over y."""
     g = problem.grid
-    x = np.linspace(g['dx'] / 2, g['Lx'] - g['dx'] / 2, g['Nx'])
+    x = _x_nodes(g)
     p = problem.pressure.pressure[1:-1, 1:-1].mean(axis=1)
     return x, p
 

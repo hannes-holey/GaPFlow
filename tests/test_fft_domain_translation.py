@@ -28,7 +28,6 @@ Run with: mpirun -np 1 python -m pytest tests/test_fft_domain_translation.py -v
           mpirun -np 2 python -m pytest tests/test_fft_domain_translation.py -v
           mpirun -np 4 python -m pytest tests/test_fft_domain_translation.py -v
 """
-import math
 
 import numpy as np
 import pytest
@@ -38,11 +37,6 @@ from GaPFlow.parallel import DomainDecomposition, FFTDomainTranslation, MPI
 comm = MPI.COMM_WORLD
 rank = comm.rank
 size = comm.size
-
-
-def _nx_ny_splits(n):
-    nx = int(math.floor(math.sqrt(n)))
-    return nx, n // nx
 
 
 def make_grid(Nx, Ny, periodic_x, periodic_y):
@@ -177,7 +171,7 @@ def test_exchange_plan_x_offsets(Nx, Ny, px, py):
         assert info['x_start'] + info['x_size'] <= Nx, \
             f"rank {rank}: recv from {other_rank}: x_start+x_size overflows Nx"
         # With block decomp and nx_splits > 1, no single sender covers full X
-        nx_splits, _ = _nx_ny_splits(size)
+        nx_splits, _ = decomp._nb_subdivisions
         if nx_splits > 1:
             assert info['x_size'] < Nx, \
                 f"rank {rank}: recv from {other_rank}: x_size == Nx implies stripe, not block"

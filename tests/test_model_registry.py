@@ -444,7 +444,7 @@ def test_stabilization_coefficients():
     stabilization = '{oss: True, oss_alpha: 0.5, fc: True, fc_beta: 2.0, upg: True, upg_factor: 0.7}'
     problem = _hans_problem(stabilization=stabilization)
     qfm = problem.solver.fields
-    dx, dy = 0.1 / 6, 0.1 / 4
+    dx, dy = 0.1 / 5, 0.1 / 4
     rho_l = float(eos_rho(0., problem.prop))
     np.testing.assert_allclose(qfm.get('a_vec_x', 'quad'), rho_l * 0.5)
     np.testing.assert_allclose(qfm.get('tau_a_x', 'quad'), 0.5 * dx / 2)

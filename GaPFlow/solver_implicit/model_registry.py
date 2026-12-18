@@ -187,7 +187,7 @@ class ModelRegistry:
         layout : {'local', 'rank0'}, optional
             Only for `pointwise=False`.
             'local': `fn` is called on all ranks with the local arrays incl. ghost nodes and returns such an array
-            (ghost values needed at non-periodic boundaries only).
+            (its ghost values are not used).
             'rank0': `fn` is called on rank 0 only, with the global arrays without ghosts, and returns such an array.
         update : {'iteration', 'step'}, optional
             'step': evaluated once at the beginning of every time step, then frozen.

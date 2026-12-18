@@ -56,7 +56,8 @@ class Term():
                  der_funs: list[Callable],
                  trial_deriv: 'str | list[str | None] | None' = None,
                  test_deriv: 'str | None' = None,
-                 der_h: 'dict[str, Callable] | None' = None):
+                 der_h: 'dict[str, Callable] | None' = None,
+                 ibp: bool = False):
         self.name = name
         self.description = description
         self.res = res
@@ -67,6 +68,7 @@ class Term():
         self.trial_deriv = trial_deriv
         self.test_deriv = test_deriv
         self.der_h_ = der_h or {}
+        self.ibp = ibp
         self.built = False
 
     def build(self, ctx: dict) -> None:
@@ -188,7 +190,7 @@ class TermSet:
 
 
 def term(name: str, res: str, pde: str, label: str, fun: Callable, der: 'dict[str, Callable]',
-         test_deriv: 'str | None' = None, part: 'str | None' = None, note: str = '') -> TermDef:
+         test_deriv: 'str | None' = None, ibp: bool = False, part: 'str | None' = None, note: str = '') -> TermDef:
     """Define a term.
 
     Parameters
@@ -208,12 +210,17 @@ def term(name: str, res: str, pde: str, label: str, fun: Callable, der: 'dict[st
         (trial function dN_j/dx, dN_j/dy) and 'h', 'd_dx_h', 'd_dy_h' (EINM).
     test_deriv : {None, 'x', 'y'}
         Test function N_i, dN_i/dx or dN_i/dy.
+    ibp : bool, optional
+        True if `test_deriv` comes from integration by parts of `pde`: the term has a part at the boundary,
+        -(N_i * fun * outward normal). False for stabilization terms.
     part : str, optional
         'k/n: text', required if n terms share the same `pde` string.
     note : str, optional
         Anything else (frozen coefficient, inexact Jacobian, ...).
     """
     parsed = _parse_part(name, part)
+    if ibp and test_deriv is None:
+        raise ValueError(f"{name}: ibp=True needs test_deriv 'x' or 'y'")
     description = f"{label}{f' [{part}]' if part else ''}: {pde}{f' ({note})' if note else ''}"
 
     h_ders = {key: fn for key, fn in der.items() if key in H_KEYS}
@@ -241,7 +248,8 @@ def term(name: str, res: str, pde: str, label: str, fun: Callable, der: 'dict[st
             der_funs=[lambda ctx, fn=fn: _bind(fn, ctx) for _, fn in group.values()],
             trial_deriv=[trial for trial, _ in group.values()],
             test_deriv=test_deriv,
-            der_h={key: (lambda ctx, fn=fn: _bind(fn, ctx)) for key, fn in h_ders_g.items()}))
+            der_h={key: (lambda ctx, fn=fn: _bind(fn, ctx)) for key, fn in h_ders_g.items()},
+            ibp=ibp))
 
     return TermDef(name=name, res=res, pde=pde, label=label, part=parsed, note=note,
                    test_deriv=test_deriv, der_keys=tuple(der), terms=tuple(terms))

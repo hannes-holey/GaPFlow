@@ -41,3 +41,11 @@ def test_names_match_module_paths():
                 assert obj.name == f'{path}.{key}'
                 assert obj.res == path.split('.')[-1]
     assert nb_terms > 0
+
+
+def test_boundary_part():
+    """All terms with a derivative of the test function have a boundary part, except for the stabilization."""
+    for term_set in term_lib.SETS.values():
+        for d in term_set.terms:
+            stabilization = d.name.split('.')[-1].startswith(('upg_', 'oss_', 'ad_', 'fc_'))
+            assert all(t.ibp == (d.test_deriv is not None and not stabilization) for t in d.terms), d.name

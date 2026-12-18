@@ -42,7 +42,7 @@ from .grid_index import GridIndexManager
 from .model_registry import ModelRegistry
 from .quad_fields import QuadFieldManager
 from .assembly import Assembly
-from .boundary import BoundaryConditions
+from .boundary import BoundaryConditions, BoundaryTerms
 from .callbacks import CallbackContext, CallbackList
 from .equations import Equations
 from .scipy_system import ScipySystem
@@ -106,7 +106,7 @@ class FEMSolver:
         self.fields = QuadFieldManager(self.elements, domain, self.models)
         self.equations = Equations(self.fields)
         self.bcs = BoundaryConditions(self.fields)
-        self.grid_idx = GridIndexManager(domain, self.bcs)
+        self.grid_idx = GridIndexManager(domain)
 
     @property
     def variables(self) -> List[str]:
@@ -188,6 +188,7 @@ class FEMSolver:
     def update_quad(self) -> dict:
         """Update models and quadrature fields for the current solution guess."""
         self.fields.update_quad_fields()
+        self.boundary_terms.clear()
         return self.fields.collect_quad_fields()
 
     def update_prev_quad(self) -> None:
@@ -206,7 +207,7 @@ class FEMSolver:
         return q
 
     def update_q_nodal(self, q: NDArray) -> None:
-        """Scatter flat solution vector back to nodal fields and update ghosts."""
+        """Scatter flat solution vector back to nodal fields, write the Dirichlet values and update ghosts."""
         for var in self.variables:
             self.fields.set_nodal_sol_val(var, q[self._sol_slices[var]])
         self.bcs.apply()
@@ -216,10 +217,12 @@ class FEMSolver:
     # =========================================================================
 
     def get_M(self, qf: dict = None) -> NDArray:
-        """Assemble Jacobian COO values."""
+        """Assemble Jacobian COO values, incl. the boundary parts, without the Dirichlet rows."""
         if qf is None:
             qf = self.fields.collect_quad_fields()
-        return self.assembly.assemble_matrix(qf)
+        M = self.assembly.assemble_matrix(qf)
+        self.boundary_terms.add_to_matrix(self.assembly._nnz_buf)
+        return M
 
     def get_M_dense(self) -> NDArray:
         """Debug/test helper: assemble Jacobian as a dense (res_size, res_size) matrix in block ordering."""
@@ -241,10 +244,12 @@ class FEMSolver:
         return M
 
     def get_R_(self, qf: dict = None) -> NDArray:
-        """Assemble residual vector."""
+        """Assemble residual vector, incl. the boundary parts, without the Dirichlet rows."""
         if qf is None:
             qf = self.fields.collect_quad_fields()
-        return self.assembly.assemble_rhs(qf)
+        R = self.assembly.assemble_rhs(qf)
+        self.boundary_terms.add_to_residual(self.assembly._rhs_buf)
+        return R
 
     # =========================================================================
     # Solver step
@@ -255,6 +260,7 @@ class FEMSolver:
         qf = self.update_quad()
         M = self.get_M(qf)
         R = self.get_R_(qf).copy()
+        self.bcs.clear_rows(R)
         return M, R
 
     def get_R(self, q_guess: NDArray) -> float:
@@ -262,6 +268,7 @@ class FEMSolver:
         self.update_q_nodal(q_guess)
         qf = self.update_quad()
         R = self.get_R_(qf).copy()
+        self.bcs.clear_rows(R)
         return R
 
     def get_R_norm_global(self, R: NDArray) -> float:
@@ -340,12 +347,15 @@ class FEMSolver:
         self.assembly.build_assembly_templates()
         if green is not None:
             self.assembly.build_elastic_templates(green, factor)
+        self.bcs.link_rows(self.assembly, self.equations.dofs)
+        self.boundary_terms = BoundaryTerms(self.bcs, self.assembly, self.terms, self.equations.dofs)
         self._init_linear_solver()
 
         self.run_callbacks('pre_run')
         self.fields.init_prev_values()
         self.fields.init_models()
         self.update_prev_quad()
+        self.bcs.start_step()
 
     # =========================================================================
     # Time step
@@ -392,7 +402,9 @@ class FEMSolver:
         self.fields.set_field('t', t)
         self.run_callbacks('step_start')
         self.fields.update_step_models()
-        q = self.get_q_nodal().copy()
+        self.bcs.start_step()
+        self.bcs.apply()
+        q = self.get_q_nodal()
 
         self.R_norm_history.append([])
         self.converged = False
@@ -408,6 +420,7 @@ class FEMSolver:
             dq, M_scaled = self.solve_linear_system(M, R, it)
             q = self.post_solve(q, dq)
             self.update_q_nodal(q)
+            q = self.get_q_nodal()
             self.run_callbacks('iteration_end', it)
 
         self.run_callbacks('step_end', it)
@@ -444,11 +457,13 @@ class FEMSolver:
                     M, self.variables, self.residuals, self.assembly,
                     n_iter=self.options['scaling_ruiz_iter'])
             M_scaled, R_scaled = self.scaling.scale_system(M, R)
+            self.bcs.set_rows(M_scaled)
             self.linear_solver.assemble(M_scaled, R_scaled)
             dq = self.scaling.unscale_solution(self.linear_solver.solve())
         else:
-            M_scaled = M
-            self.linear_solver.assemble(M, R)
+            M_scaled = M.copy()
+            self.bcs.set_rows(M_scaled)
+            self.linear_solver.assemble(M_scaled, R)
             dq = self.linear_solver.solve()
 
         return dq, M_scaled

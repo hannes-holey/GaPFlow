@@ -74,7 +74,7 @@ def inclined_slider(xx, grid, geo):
     return h, dh_dx, dh_dy
 
 
-def parabolic_slider(xx, grid, geo):
+def parabolic_slider(xx, grid, geo, node_based=False):
 
     Lx = grid['Lx']
     h0 = geo['hmin']
@@ -85,7 +85,7 @@ def parabolic_slider(xx, grid, geo):
     prefac = 4. / Lx**2 * (h1 - h0)
 
     dx = grid['dx']
-    xx_ = (xx - 1.5 * dx) * Lx / (Lx - 3 * dx)
+    xx_ = xx if node_based else (xx - 1.5 * dx) * Lx / (Lx - 3 * dx)
     xx_ = np.clip(xx_, 0.0, Lx)
 
     h = prefac * (xx_ - cx)**2 + h0
@@ -121,7 +121,7 @@ def cdc(xx, grid, geo):
     return h, dh_dx, dh_dy
 
 
-def asperity(xx, yy, grid, geo):
+def asperity(xx, yy, grid, geo, node_based=False):
     h0 = geo['hmin']
     h1 = geo['hmax']
     num = geo['num']  # per side
@@ -151,9 +151,9 @@ def asperity(xx, yy, grid, geo):
     dh_dx = np.zeros_like(h)
     dh_dy = np.zeros_like(h)
 
-    for m, h0 in zip(masks, hmins):
-        cx = np.mean(xx[m])
-        cy = np.mean(yy[m])
+    centres = [((i + 0.5) * Lx / num, (j + 0.5) * Ly / num) for i in range(num) for j in range(num)]
+    for m, h0, centre in zip(masks, hmins, centres):
+        cx, cy = centre if node_based else (np.mean(xx[m]), np.mean(yy[m]))
         h[m] -= (h1 - h0) * (np.cos(bx * (xx[m] - cx)) * np.cos(by * (yy[m] - cy)))
         dh_dx[m] += bx * (h1 - h0) * (np.sin(bx * (xx[m] - cx)) * np.cos(by * (yy[m] - cy)))
         dh_dy[m] += by * (h1 - h0) * (np.cos(bx * (xx[m] - cx)) * np.sin(by * (yy[m] - cy)))
@@ -319,7 +319,7 @@ class Topography:
             self.set_global_height(h)
 
         else:
-            h, dh_dx, dh_dy = self.compute_topography(xx, grid, geo, yy)
+            h, dh_dx, dh_dy = self.compute_topography(xx, grid, geo, yy, self._decomp.node_based)
             self.set_local_topography(h, dh_dx, dh_dy)
 
         self.check_flip(geo)
@@ -369,7 +369,7 @@ class Topography:
         self.turn_off_reference = prop['elastic']['turn_off_reference']
 
     @staticmethod
-    def compute_topography(xx, grid, geo, yy=None):
+    def compute_topography(xx, grid, geo, yy=None, node_based=False):
         """Predefined topography functions. Also externally used by dry_contact.
 
         Parameters
@@ -382,6 +382,8 @@ class Topography:
             Geometry parameters with keys 'hmin', 'hmax'.
         yy : NDArray, optional
             coordinate grid in y, by default None
+        node_based : bool, optional
+            Coordinates are nodes from 0 to L (implicit solver), not cell centres.
 
         Returns
         -------
@@ -404,7 +406,7 @@ class Topography:
         elif geo['type'] == 'inclined':
             h, dh_dx, dh_dy = inclined_slider(xx, grid, geo)
         elif geo['type'] == 'parabolic':
-            h, dh_dx, dh_dy = parabolic_slider(xx, grid, geo)
+            h, dh_dx, dh_dy = parabolic_slider(xx, grid, geo, node_based)
         elif geo['type'] == 'cdc':
             h, dh_dx, dh_dy = cdc(xx, grid, geo)
         elif geo['type'] == 'circular_1d':
@@ -412,7 +414,7 @@ class Topography:
 
         # 2D profiles
         elif geo['type'] == 'asperity':
-            h, dh_dx, dh_dy = asperity(xx, yy, grid, geo)
+            h, dh_dx, dh_dy = asperity(xx, yy, grid, geo, node_based)
         elif geo['type'] == 'parabolic_2d':
             h, dh_dx, dh_dy = parabolic_2d(xx, yy, grid, geo)
         elif geo['type'] == 'circular_contact':
@@ -619,6 +621,15 @@ class Topography:
         # 3. Compute gradients on inner points (ghost h is now correct)
         self.dh_dx[1:-1, 1:-1] = (self.h[2:, 1:-1] - self.h[:-2, 1:-1]) / (2 * self.dx)
         self.dh_dy[1:-1, 1:-1] = (self.h[1:-1, 2:] - self.h[1:-1, :-2]) / (2 * self.dy)
+        if d.node_based:
+            if d.bc_at_W:
+                self.dh_dx[1, 1:-1] = (self.h[2, 1:-1] - self.h[1, 1:-1]) / self.dx
+            if d.bc_at_E:
+                self.dh_dx[-2, 1:-1] = (self.h[-2, 1:-1] - self.h[-3, 1:-1]) / self.dx
+            if d.bc_at_S:
+                self.dh_dy[1:-1, 1] = (self.h[1:-1, 2] - self.h[1:-1, 1]) / self.dy
+            if d.bc_at_N:
+                self.dh_dy[1:-1, -2] = (self.h[1:-1, -2] - self.h[1:-1, -3]) / self.dy
 
         # 4. Sync gradient ghost cells from MPI neighbors
         d.exchange_ghosts(self._topo_field)
@@ -776,7 +787,7 @@ class ElasticDeformation:
         self.u_prev = u_init
 
         perX, perY = decomp.periodic_x, decomp.periodic_y
-        Lx, Ly = decomp.Lx, decomp.Ly
+        Lx, Ly = Nx * decomp.dx, Ny * decomp.dy
 
         young_effective = E / (1 - v**2)
 

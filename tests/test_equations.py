@@ -293,7 +293,7 @@ def test_set_input_during_run():
     problem.update()
     fields = problem.fem_solver.fields
     assert np.all(fields.get_field('U_bot') == 0.3)
-    np.testing.assert_allclose(fields.get_field('h', padded=True), problem.topo.h)
+    np.testing.assert_allclose(fields.get_field('h'), problem.topo.h[1:-1, 1:-1])
     h_max = problem.decomp.comm.allreduce(float(problem.topo.h.max()), op=MPI.MAX)
     assert h_max < 1.5 * 1e-2 * 0.1 / (2 * np.pi) * 1.01
     with pytest.raises(ValueError, match='before the first time step'):

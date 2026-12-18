@@ -206,8 +206,6 @@ def test_elastic_deformation():
     u_global = d.gather_global(u)
     if d.rank == 0:
         assert u_global[4, 3] == 0.
-    if d.bc_at_W:
-        np.testing.assert_array_equal(u[0], u[1])
 
 
 def test_elastic_jacobian_with_pressure_model():
@@ -288,9 +286,11 @@ def test_force_balance_controller():
     control.ambient_pressure = 1e5
     control.force = 100.
     h_min = problem.decomp.comm.allreduce(fields.get_field('h').min(), op=min)
+    g = problem.grid
+    area = g['Nx'] * g['dx'] * g['Ny'] * g['dy']  # every node counts with dx * dy
 
     def step(load):
-        fields.set_field('p', 1e5 + load / 0.1 ** 2)
+        fields.set_field('p', 1e5 + load / area)
         before = fields.get_field('h_rigid').max()
         control(_context(solver, 'step_start'))
         control(_context(solver, 'iteration_end', alpha=6.))

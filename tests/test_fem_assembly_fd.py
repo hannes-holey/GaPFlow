@@ -59,7 +59,7 @@ options:
 grid:
     Lx: 0.1
     Ly: 0.1
-    Nx: 2
+    Nx: 4
     Ny: 3
     xE: ['D', 'N', 'N']
     xW: ['D', 'N', 'N']
@@ -235,6 +235,11 @@ def compute_fd_jacobian(solver: FEMSolver, eps: float = 1e-4) -> np.ndarray:
     return J_fd
 
 
+def free_columns(solver: FEMSolver) -> np.ndarray:
+    """Columns of the DOFs without a Dirichlet condition (a perturbed Dirichlet value is overwritten)."""
+    return np.setdiff1d(np.arange(solver.res_size), solver.bcs.dirichlet_rows)
+
+
 def rel_err(M_anal: np.ndarray, M_fd: np.ndarray) -> float:
     return np.linalg.norm(M_anal - M_fd) / (np.linalg.norm(M_fd) + 1e-15)
 
@@ -249,8 +254,9 @@ def _check_term(solver: FEMSolver, term) -> None:
     all_terms = solver.assembly.assembly_terms
     try:
         solver.assembly.assembly_terms = solver_terms(solver, term)
-        M = solver.get_M_dense()
-        J = compute_fd_jacobian(solver)
+        free = free_columns(solver)
+        M = solver.get_M_dense()[:, free]
+        J = compute_fd_jacobian(solver)[:, free]
         assert np.linalg.norm(J) > 1e-10, f"{term.name}: FD Jacobian is essentially zero"
         err = rel_err(M, J)
         assert err < TOL, f"{term.name}: rel_err={err:.2e} >= {TOL:.0e}"

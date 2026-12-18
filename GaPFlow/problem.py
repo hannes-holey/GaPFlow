@@ -139,6 +139,7 @@ class Problem:
         # Initialize domain decomposition and field collection
         self.decomp = DomainDecomposition.from_grid(grid, numerics)
         self.fc = self.decomp.fc
+        grid['dx'], grid['dy'] = self.decomp.dx, self.decomp.dy
 
         # Initialize solver. `solver` is the explicit or the implicit one, `fem_solver` only the implicit one
         self.fem_solver = None

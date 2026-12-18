@@ -48,7 +48,7 @@ storage = term(
     })
 
 poiseuille_x = term(
-    name='gen_reynolds.mass.poiseuille_x', res='mass', test_deriv='x',
+    name='gen_reynolds.mass.poiseuille_x', res='mass', test_deriv='x', ibp=True,
     pde=POISEUILLE, label='Poiseuille', part='1/2: x',
     fun=lambda epsilon, d_dx_p: -epsilon * d_dx_p,
     der={
@@ -58,7 +58,7 @@ poiseuille_x = term(
     })
 
 poiseuille_y = term(
-    name='gen_reynolds.mass.poiseuille_y', res='mass', test_deriv='y',
+    name='gen_reynolds.mass.poiseuille_y', res='mass', test_deriv='y', ibp=True,
     pde=POISEUILLE, label='Poiseuille', part='2/2: y',
     fun=lambda epsilon, d_dy_p: -epsilon * d_dy_p,
     der={
@@ -68,7 +68,7 @@ poiseuille_y = term(
     })
 
 couette_x = term(
-    name='gen_reynolds.mass.couette_x', res='mass', test_deriv='x',
+    name='gen_reynolds.mass.couette_x', res='mass', test_deriv='x', ibp=True,
     pde=COUETTE, label='Couette', part='1/2: x (IBP)',
     fun=lambda U_bot, U_top, rho_eff, h, theta: (U_bot + U_top) / 2 * rho_eff * h * (1 - theta),
     der={
@@ -79,7 +79,7 @@ couette_x = term(
     })
 
 couette_y = term(
-    name='gen_reynolds.mass.couette_y', res='mass', test_deriv='y',
+    name='gen_reynolds.mass.couette_y', res='mass', test_deriv='y', ibp=True,
     pde=COUETTE, label='Couette', part='2/2: y (IBP)',
     fun=lambda V_bot, V_top, rho_eff, h, theta: (V_bot + V_top) / 2 * rho_eff * h * (1 - theta),
     der={

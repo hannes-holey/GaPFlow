@@ -269,14 +269,24 @@ class QuadFieldManager:
         raise KeyError(f"no quad values of '{name}', stored: {sorted(self.quad_fields)}")
 
     def _node_values(self, name: str) -> NDArray:
-        """Nodal values on the own grid of `name` incl. ghosts; gradients as central differences."""
+        """Nodal values on the own grid of `name` incl. ghosts; gradients as central differences, one-sided at the
+        non-periodic sides (Q2: second order, the gradient of the boundary element)."""
         if name in self.nodal_fields:
             return self.nf(name)
         gradient = GRADIENT_KEY.fullmatch(name)
         if gradient and gradient[2] in self.nodal_fields:
             axis, base = gradient.groups()
-            spacing = getattr(self, f'd{axis}') / (2 if self._is_q2(base) else 1)
-            return np.gradient(self.nf(base), spacing, axis='xy'.index(axis))
+            q2 = self._is_q2(base)
+            g, i, d = 2 if q2 else 1, 'xy'.index(axis), self.decomp
+            low, high = (d.bc_at_W, d.bc_at_E) if axis == 'x' else (d.bc_at_S, d.bc_at_N)
+            a = self.nf(base)
+            inner = [slice(None)] * 2
+            inner[i] = slice(g if low else 0, a.shape[i] - g if high else None)
+            spacing = getattr(self, f'd{axis}') / (2 if q2 else 1)
+            gradient = np.gradient(a[tuple(inner)], spacing, axis=i, edge_order=2 if q2 else 1)
+            width = [(0, 0)] * 2
+            width[i] = (g if low else 0, g if high else 0)
+            return np.pad(gradient, width, mode='edge')
         model = self.models.provider(name)
         if model is not None:
             return self.models.evaluate(model.key, 'node')[name]
@@ -333,8 +343,8 @@ class QuadFieldManager:
             False: `value` is the local array of this rank.
             True: `value` is the global array, taken from rank 0 and ignored on the others (collective).
         padded : bool, optional
-            True: `value` includes the ghost nodes, they are kept at the non-periodic boundaries.
-            False: zero gradient there.
+            True: `value` includes the ghost nodes. At the non-periodic sides the ghosts always get the value of the
+            boundary node, they have no influence.
         """
         d = self.decomp
         comm = d.comm
@@ -363,14 +373,19 @@ class QuadFieldManager:
             a[...] = value
         else:
             a[g:-g, g:-g] = value
+        self.update_ghosts(name)
 
+    def update_ghosts(self, name: str) -> None:
+        """Exchange the ghosts of a nodal field between ranks and at periodic sides. At the other sides they get the value
+        of the boundary node."""
+        q2 = self._is_q2(name)
         if q2:
-            d.exchange_ghosts_P2(self.nodal_fields[name])
+            self.decomp.exchange_ghosts_P2(self.nodal_fields[name])
         else:
-            d.exchange_ghosts(self.nodal_fields[name])
-
-        for ghost, inner in d.physical_ghosts(g):
-            a[ghost] = value[ghost] if padded else a[inner]
+            self.decomp.exchange_ghosts(self.nodal_fields[name])
+        a = self.nf(name)
+        for ghost, inner in self.decomp.physical_ghosts(2 if q2 else 1):
+            a[ghost] = a[inner]
 
     # =========================================================================
     # Newton scatter / gather  (solver calls these)

@@ -16,7 +16,7 @@ from GaPFlow.solver_implicit.solver import FEMSolver
 from GaPFlow.solver_implicit.physics.model_lib import make_epsilon, make_rho_invert
 from GaPFlow.solver_implicit.physics.term_lib import gen_reynolds, reynolds, shared
 
-from test_fem_assembly_fd import compute_fd_jacobian, rel_err, solver_terms, _set_and_sync
+from test_fem_assembly_fd import compute_fd_jacobian, free_columns, rel_err, solver_terms, _set_and_sync
 
 
 CONFIG = """
@@ -28,7 +28,7 @@ options:
 grid:
     Lx: 0.1
     Ly: 0.1
-    Nx: 3
+    Nx: 5
     Ny: 3
     xE: ['D', 'N', 'N']
     xW: ['D', 'N', 'N']
@@ -159,8 +159,9 @@ def _check_term(solver, term):
     all_terms = solver.assembly.assembly_terms
     try:
         solver.assembly.assembly_terms = solver_terms(solver, term)
-        M = solver.get_M_dense()
-        J = compute_fd_jacobian(solver)
+        free = free_columns(solver)
+        M = solver.get_M_dense()[:, free]
+        J = compute_fd_jacobian(solver)[:, free]
         assert np.linalg.norm(J) > 1e-10, f"{term.name}: FD Jacobian is essentially zero"
         err = rel_err(M, J)
         assert err < TOL, f"{term.name}: rel_err={err:.2e} >= {TOL:.0e}"

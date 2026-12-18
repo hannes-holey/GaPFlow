@@ -44,10 +44,10 @@ squeeze = term(
     })
 
 pressure = term(
-    name='hans.mom_x.pressure', res='mom_x', test_deriv='x',
+    name='hans.mom_x.pressure', res='mom_x',
     pde='-d/dx(p)', label='Pressure gradient',
-    fun=lambda p: p,
-    der={'p': lambda: 1.0})
+    fun=lambda d_dx_p: -d_dx_p,
+    der={'d_dx_p': lambda: -1.0})
 
 wall_pressure = term(
     name='hans.mom_x.wall_pressure', res='mom_x',
@@ -60,7 +60,7 @@ wall_pressure = term(
     })
 
 convection_x = term(
-    name='hans.mom_x.convection_x', res='mom_x', test_deriv='x',
+    name='hans.mom_x.convection_x', res='mom_x', test_deriv='x', ibp=True,
     pde=CONVECTION, label='Convection', part='1/4: x (IBP)',
     fun=lambda jx, rho: jx * jx / rho,
     der={
@@ -69,7 +69,7 @@ convection_x = term(
     })
 
 convection_y = term(
-    name='hans.mom_x.convection_y', res='mom_x', test_deriv='y',
+    name='hans.mom_x.convection_y', res='mom_x', test_deriv='y', ibp=True,
     pde=CONVECTION, label='Convection', part='2/4: y (IBP)',
     fun=lambda jx, jy, rho: jx * jy / rho,
     der={
@@ -100,7 +100,7 @@ convection_y_h = term(
     })
 
 viscous_x = term(
-    name='hans.mom_x.viscous_x', res='mom_x', test_deriv='x',
+    name='hans.mom_x.viscous_x', res='mom_x', test_deriv='x', ibp=True,
     pde=VISCOUS, label='In-plane viscous', part='1/2: x', note='h derivative of eta neglected',
     fun=lambda eta, rho, d_dx_jx: -eta * d_dx_jx / rho,
     der={
@@ -110,7 +110,7 @@ viscous_x = term(
     })
 
 viscous_y = term(
-    name='hans.mom_x.viscous_y', res='mom_x', test_deriv='y',
+    name='hans.mom_x.viscous_y', res='mom_x', test_deriv='y', ibp=True,
     pde=VISCOUS, label='In-plane viscous', part='2/2: y', note='h derivative of eta neglected',
     fun=lambda eta, rho, d_dy_jx: -eta * d_dy_jx / rho,
     der={

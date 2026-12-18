@@ -156,7 +156,9 @@ class DomainDecomposition:
     periodic : tuple of bool, optional
         Periodicity in x and y.
     Q2 : bool, optional
-        Also initialize the fine grid of the mass flux (ghost depth 2), needed by the implicit solver.
+        Also initialize the fine grid of the mass flux (ghost depth 2), needed by the implicit solver. The nodes are then
+        at `i * dx`, from 0 to `L` in non-periodic directions (`dx = L / (N - 1)`), otherwise to `L - dx`. Without Q2 they are
+        cell centres at `(i + 1/2) * dx`, `dx = L / N`.
     """
 
     def __init__(self, Nx: int, Ny: int, Lx: float, Ly: float,
@@ -167,8 +169,12 @@ class DomainDecomposition:
 
         self._Nx, self._Ny = Nx, Ny
         self.Lx, self.Ly = Lx, Ly
-        self.dx, self.dy = Lx / Nx, Ly / Ny
         self.periodic_x, self.periodic_y = periodic
+        self.node_based = Q2
+        if Q2 and ((Nx == 1 and not self.periodic_x) or (Ny == 1 and not self.periodic_y)):
+            raise ValueError("implicit solver: a direction with one node must be periodic")
+        self.dx = Lx / (Nx - 1) if Q2 and not self.periodic_x else Lx / Nx
+        self.dy = Ly / (Ny - 1) if Q2 and not self.periodic_y else Ly / Ny
 
         self._nb_subdivisions = self.split_domain()
 
@@ -194,9 +200,7 @@ class DomainDecomposition:
     def split_domain(self) -> Tuple[int, int]:
         """Determine the number of splits in x and y
         """
-        nx_splits = int(np.floor(np.sqrt(self._comm.size)))
-        ny_splits = self._comm.size // nx_splits
-        return (nx_splits, ny_splits)
+        return split_ranks(self._comm.size, self._Nx, self._Ny)
 
     def init_decomposition(self) -> None:
         """Standard Decomposition for the main grid (ghost depth 1)
@@ -332,9 +336,18 @@ class DomainDecomposition:
     # Coordinate arrays
     # ---------------------------
 
+    def _node_coordinates(self, axis: int) -> NDArray:
+        """Positions of the nodes incl. ghosts, `i * dx` also outside the domain (2D)."""
+        i = self.subdomain_locations[axis] + np.arange(-1, self.nb_subdomain_grid_pts[axis] + 1)
+        x = i * (self.dx, self.dy)[axis]
+        shape = self.local_shape_padded
+        return np.broadcast_to(x[:, None] if axis == 0 else x[None, :], shape).copy()
+
     @cached_property
     def xx(self) -> NDArray:
-        """Cell-center x-coordinates in physical units [m] (2D, with ghosts)."""
+        """x-coordinates of the nodes or cell centres in physical units [m] (2D, with ghosts)."""
+        if self.node_based:
+            return self._node_coordinates(0)
         dx, Lx = self.dx, self.Lx
         xx = self.icoordsg[0] * dx + dx / 2.0
         # If we are at the domain boundary and we make use of ghostcell,
@@ -350,7 +363,9 @@ class DomainDecomposition:
 
     @cached_property
     def yy(self) -> NDArray:
-        """Cell-center y-coordinates in physical units [m] (2D, with ghosts)."""
+        """y-coordinates of the nodes or cell centres in physical units [m] (2D, with ghosts)."""
+        if self.node_based:
+            return self._node_coordinates(1)
         dy, Ly = self.dy, self.Ly
         yy = self.icoordsg[1] * dy + dy / 2.0
         if self.is_at_yS:
@@ -628,6 +643,16 @@ class DomainDecomposition:
         """Check if this rank owns the specified boundary."""
         return {'W': self.is_at_xW, 'E': self.is_at_xE,
                 'S': self.is_at_yS, 'N': self.is_at_yN}[bnd]
+
+
+def split_ranks(size: int, Nx: int, Ny: int) -> Tuple[int, int]:
+    """Splits (nx, ny) with nx * ny = size: of the pairs that divide the grid, the one with the shortest cuts between
+    the subdomains, (nx - 1) * Ny + (ny - 1) * Nx; nx = floor(sqrt(size)) wins a tie. If no pair divides the grid, the
+    shortest cuts of all pairs."""
+    preferred = int(np.floor(np.sqrt(size)))
+    pairs = [(nx, size // nx) for nx in range(1, size + 1) if size % nx == 0]
+    candidates = [(nx, ny) for nx, ny in pairs if Nx % nx == 0 and Ny % ny == 0] or pairs
+    return min(candidates, key=lambda s: ((s[0] - 1) * Ny + (s[1] - 1) * Nx, s[0] != preferred))
 
 
 class FFTDomainTranslation:
