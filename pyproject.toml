@@ -1,6 +1,6 @@
 [build-system]
 requires = [
-  "scikit-build-core>=0.8",
+  "scikit-build-core>=0.10",
   "setuptools-scm>=8"
 ]
 build-backend = "scikit_build_core.build"
@@ -63,6 +63,7 @@ doc = [
 
 [project.scripts]
 gpf_info="GaPFlow:info.main"
+gpf_lmp="GaPFlow.md._lammps:main"
 gpf_plot_height="GaPFlow.cli:plot_height.main"
 gpf_plot_history="GaPFlow.cli:plot_history.main"
 gpf_plot_frame="GaPFlow.cli:plot_frame.main"
@@ -94,6 +95,11 @@ sdist.include = [
   "lammps/potentials/**",
   "lammps/LICENSE",
 ]
+
+# Pure Python wheel without LAMMPS (the wheels on PyPI): GAPFLOW_NO_LAMMPS=1
+[[tool.scikit-build.overrides]]
+if.env.GAPFLOW_NO_LAMMPS = true
+wheel.cmake = false
 
 [tool.setuptools_scm]
 version_scheme = "guess-next-dev"

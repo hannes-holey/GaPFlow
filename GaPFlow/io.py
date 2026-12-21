@@ -30,6 +30,8 @@ Mainly functions that sanitize the user input from YAML configuration files.
 
 
 import os
+import shutil
+import logging
 from datetime import datetime
 import yaml
 import polars as pl
@@ -71,11 +73,16 @@ def _get_output_path(name, use_tstamp=True):
     return outdir
 
 
-def create_output_directory(name, use_tstamp=True):
+def create_output_directory(name, use_tstamp=True, return_created=False):
+    """Create the output directory (an existing one must be empty).
+
+    With ``return_created``, also returns whether the directory was created (not existing before).
+    """
 
     outdir = _get_output_path(name, use_tstamp)
+    created = not os.path.exists(outdir)
 
-    if not os.path.exists(outdir):
+    if created:
         os.makedirs(outdir)
     else:
         if len(os.listdir(outdir)) > 0:
@@ -83,7 +90,33 @@ def create_output_directory(name, use_tstamp=True):
 
     print_header(f"Writing output into: {outdir}", f0=' ', f1=' ')
 
-    return outdir
+    return (outdir, created) if return_created else outdir
+
+
+def remove_output_directory(outdir, created=True):
+    """Remove an output directory, or only its content if it existed before (see create_output_directory).
+
+    Log files in the directory are closed first.
+    """
+    outdir = os.path.abspath(outdir)
+
+    for name, lg in list(logging.root.manager.loggerDict.items()):
+        if not (name.startswith('gapflow') and isinstance(lg, logging.Logger)):
+            continue
+        for h in list(lg.handlers):
+            if isinstance(h, logging.FileHandler) and os.path.dirname(os.path.abspath(h.baseFilename)) == outdir:
+                lg.removeHandler(h)
+                h.close()
+
+    if created:
+        shutil.rmtree(outdir)
+    else:
+        for entry in os.listdir(outdir):
+            path = os.path.join(outdir, entry)
+            if os.path.isdir(path) and not os.path.islink(path):
+                shutil.rmtree(path)
+            else:
+                os.remove(path)
 
 
 def write_yaml(output_dict, fname):
@@ -518,6 +551,12 @@ def sanitize_db(d):
     out['init_method'] = str(d.get('init_method', 'lhc'))
     out['init_halfwidth'] = list(d.get('init_halfwidth', [1e-2, 0.5, 0.5]))
     out['init_seed'] = int(d.get('init_seed', 123))
+    out['parallel'] = d.get('parallel', False)
+
+    if not isinstance(out['parallel'], bool):
+        raise TypeError("db: 'parallel' must be true or false")
+    if out['parallel'] and out['dtool_path'] is None:
+        raise ValueError("db: 'parallel: true' needs a 'dtool_path', where the MD runs are prepared")
 
     out['normalizer_X'] = d.get('normalizer_X', 'minmax')
     out['normalizer_Y'] = d.get('normalizer_Y', 'standard')

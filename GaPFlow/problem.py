@@ -35,9 +35,9 @@ from typing import Self, Type
 import numpy.typing as npt
 
 from . import __version__
-from .db import Database
+from .db import Database, PendingMDRuns
 from .topography import Topography
-from .io import read_yaml_input, write_yaml, create_output_directory, history_to_csv
+from .io import read_yaml_input, write_yaml, create_output_directory, remove_output_directory, history_to_csv
 from .utils import handle_signals, get_termination_signals, above_tolerance
 from .models import WallStress, BulkStress, Pressure, LateralStress
 from .models.kernels import copy_kernel_files
@@ -106,6 +106,8 @@ class Problem:
             (besides the solution itself and the topography).
         """
 
+        self._database = database
+
         if database is not None:
             if not database.has_mock_md:
                 prop['shear'] = 0.
@@ -162,7 +164,8 @@ class Problem:
         # I/O
         if not self.options['silent']:
 
-            self.outdir = create_output_directory(options['output'], options['use_tstamp'])
+            self.outdir, self._outdir_created = create_output_directory(options['output'], options['use_tstamp'],
+                                                                        return_created=True)
             self.filename = os.path.join(self.outdir, 'sol.nc')
             self.topofilename = os.path.join(self.outdir, 'topo.nc')
 
@@ -435,7 +438,13 @@ class Problem:
             written in the same files, by default False.
         """
         if self.step is None:
-            self._pre_run()
+            try:
+                self._pre_run()
+            except PendingMDRuns:
+                # The MD runs of the initial database run as separate jobs (db.parallel). Nothing is
+                # simulated yet, the next start writes into a new output directory.
+                self._remove_output_directory()
+                raise
 
         self._stop = False
 
@@ -503,6 +512,24 @@ class Problem:
 
         self.tol = self.numerics['tol']
         self.max_it = self.numerics['max_it']
+
+    def _remove_output_directory(self) -> None:
+        """Remove the output directory of a run that stopped before the first step."""
+        if self.options['silent'] or self.outdir is None or self._database is None:
+            return
+
+        # Never remove the prepared MD runs
+        outdir = os.path.abspath(self.outdir)
+        training_path = os.path.abspath(self._database.training_path)
+        if os.path.commonpath([outdir, training_path]) == outdir:
+            logger.info("Keep output directory %s, it contains the training data.", self.outdir)
+            return
+
+        remove_output_directory(self.outdir, created=self._outdir_created)
+        logger.info("Removed output directory %s (no simulation run yet).", self.outdir)
+
+        self._database.output_path = None
+        self.outdir = None
 
     def _receive_signal(self, signum, frame) -> None:
         """

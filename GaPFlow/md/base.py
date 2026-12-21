@@ -23,7 +23,8 @@
 # SOFTWARE.
 #
 from .runner import run_parallel, run_serial
-from ..db import README_SCHEMA_VERSION, LATERAL_COMPONENTS, readme_entries, wall_outputs_from_Y
+from ..db import (README_SCHEMA_VERSION, LATERAL_COMPONENTS, TARGET_ANNOTATION, NCPU_ANNOTATION,
+                  readme_entries, wall_outputs_from_Y)
 from ..utils import make_dumpable
 from ..logging import get_logger
 
@@ -203,7 +204,10 @@ class MolecularDynamics:
         """
 
         logger.info('---')
-        logger.info(f'MD run completed (walltime: {str(walltime).split(".")[0]})')
+        if walltime is None:
+            logger.info('MD run completed')
+        else:
+            logger.info(f'MD run completed (walltime: {str(walltime).split(".")[0]})')
         logger.info('---')
 
         for i, (Xi, Xi_t, name) in enumerate(zip(X, X_target, self._input_names)):
@@ -291,6 +295,94 @@ class MolecularDynamics:
 
         return proto_ds, proto_ds_path
 
+    def prepare(self, X_target, tag):
+        """Create a dtool proto dataset and write the LAMMPS input files into it.
+
+        The target input is stored as a dataset annotation, so that the run can be
+        finalized later (e.g. by a new GaPFlow process after the MD ran as a separate job).
+
+        Parameters
+        ----------
+        X_target : Array
+            The training input.
+        tag : int
+            A tag to attach to the dataset name.
+
+        Returns
+        -------
+        dtoolcore.ProtoDataSet
+            The proto dataset.
+        str
+            Local path of the proto dataset.
+        """
+        dataset, location = self._create_dtool_dataset(tag)
+        self.build_input_files(dataset, location, X_target)
+        dataset.put_annotation(TARGET_ANNOTATION, [float(x) for x in X_target])
+        dataset.put_annotation(NCPU_ANNOTATION, int(self.num_worker))
+
+        return dataset, location
+
+    def execute(self, location):
+        """Run the LAMMPS simulation of a prepared dataset (in its data directory)."""
+        basedir = os.getcwd()
+        os.chdir(os.path.join(location, 'data'))
+        try:
+            if self.num_worker > 1:
+                run_parallel(self.main_file, self.num_worker)
+            elif self.num_worker == 1:
+                run_serial(self.main_file)
+        finally:
+            os.chdir(basedir)
+
+    def is_complete(self, location):
+        """Whether the MD simulation of a prepared dataset has finished.
+
+        The default looks for the final line of a LAMMPS log file ('Total wall time').
+        """
+        log = os.path.join(location, 'data', 'log.lammps')
+        if not os.path.exists(log):
+            return False
+        with open(log, errors='replace') as f:
+            return any(line.startswith('Total wall time') for line in f)
+
+    def finalize(self, dataset, location, X_target, walltime=None):
+        """Read the output of a finished MD simulation, write the README and freeze the dataset.
+
+        Parameters
+        ----------
+        dataset : dtoolcore.ProtoDataSet
+            The proto dataset.
+        location : str
+            Local path of the proto dataset.
+        X_target : Array
+            The training input.
+        walltime : datetime.timedelta, optional
+            Wall time of the MD run (only for logging).
+
+        Returns
+        -------
+        tuple
+            Realized input, outputs, their standard error, lateral normal stresses
+            and their standard error (see :meth:`run`).
+        """
+        # Readers of the subclasses refer to the target input
+        self._X = X_target
+
+        basedir = os.getcwd()
+        os.chdir(os.path.join(location, 'data'))
+        try:
+            X, Y, Ye = self.read_output()
+            wall = self.read_wall_output(Y, Ye)
+            Ylat, Ylat_err = self.read_lateral_output(X)
+        finally:
+            os.chdir(basedir)
+
+        self._write_log_output(X, X_target, Y, Ye, Ylat, Ylat_err, walltime)
+        self._write_dtool_readme(location, X, wall, Ylat, Ylat_err)
+        dataset.freeze()
+
+        return X, Y, Ye, Ylat, Ylat_err
+
     def run(self, X_target, tag):
         """Run an MD simulation and store its input, metadata, and output into a dtool dataset.
 
@@ -317,41 +409,11 @@ class MolecularDynamics:
         Array
             Standard error of the lateral normal stresses
         """
-
-        # Setup MD simulation
-        dataset, location = self._create_dtool_dataset(tag)
-        self.build_input_files(dataset, location, X_target)
-
+        dataset, location = self.prepare(X_target, tag)
         self._write_log_input(location, X_target)
 
-        # Move to dtool datapath...
-        basedir = os.getcwd()
-        os.chdir(os.path.join(location, 'data'))
-
         tic = datetime.now()
-
-        # ...Run MD...
-        if self.num_worker > 1:
-            run_parallel(self.main_file, self.num_worker)
-        elif self.num_worker == 1:
-            run_serial(self.main_file)
-        else:
-            pass
-
+        self.execute(location)
         toc = datetime.now()
 
-        # ...Read output / post-process MD result...
-        X, Y, Ye = self.read_output()
-        wall = self.read_wall_output(Y, Ye)
-        Ylat, Ylat_err = self.read_lateral_output(X)
-
-        # ...and return to cwd
-        os.chdir(basedir)
-
-        # Finalize dataset
-        walltime = toc - tic
-        self._write_log_output(X, X_target, Y, Ye, Ylat, Ylat_err, walltime)
-        self._write_dtool_readme(location, X, wall, Ylat, Ylat_err)
-        dataset.freeze()
-
-        return X, Y, Ye, Ylat, Ylat_err
+        return self.finalize(dataset, location, X_target, walltime=toc - tic)

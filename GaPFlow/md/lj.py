@@ -23,6 +23,7 @@
 #
 from .base import MolecularDynamics
 from .utils import read_output_files, read_wall_outputs
+from ._lammps import require_lammps
 
 import os
 from random import randint
@@ -42,6 +43,8 @@ class LennardJones(MolecularDynamics):
         params : dict
             Parameters to control the setup of the MD simulations (read from YAML input).
         """
+        require_lammps()
+
         self.is_mock = False
         self.main_file = 'in.run'
         self.num_worker = params['ncpu']
