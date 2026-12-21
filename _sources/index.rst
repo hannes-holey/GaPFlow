@@ -13,6 +13,7 @@
    self
    quickstart
    visualization
+   parallel_md
    ./tutorials/index
    ./api/index
    Github repository <https://github.com/hannes-holey/hans>

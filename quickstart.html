@@ -52,7 +52,7 @@
     <link rel="prev" title="GaPFlow" href="index.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="1.3.1.dev3" />
+  <meta name="docsearch:version" content="1.4.1.dev9" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -194,6 +194,7 @@
 <li class="toctree-l1"><a class="reference internal" href="index.html">GaPFlow</a></li>
 <li class="toctree-l1 current active"><a class="current reference internal" href="#">Quick start</a></li>
 <li class="toctree-l1"><a class="reference internal" href="visualization.html">Visualization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="parallel_md.html">Running the initial MD database as separate jobs</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="tutorials/index.html">Tutorials</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l2"><a class="reference internal" href="tutorials/01_macro_equations.html">1. Governing equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="tutorials/02_stress_sympy.html">2. Viscous stress tensor calculation with wall slip</a></li>
@@ -403,13 +404,22 @@
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">pip</span> <span class="n">install</span> <span class="n">GaPFlow</span>
 </pre></div>
 </div>
-<p>A serial build of LAMMPS is provided for most platforms which allows testing all of <code class="docutils literal notranslate"><span class="pre">GaPFlow</span></code>’s functionality.
-For production simulations it is however recommended to build GaPFlow with parallel LAMMPS on your system.
-You need to have MPI installed (e.g. via <code class="docutils literal notranslate"><span class="pre">apt</span> <span class="pre">install</span> <span class="pre">openmpi-bin</span> <span class="pre">libopenmpi-dev</span></code> on Debian-based systems).</p>
-<p>To compile for your specific platform, run</p>
+<p>This installs GaPFlow without LAMMPS, which is sufficient for continuum
+simulations and for GP surrogate models trained on mock MD data or on existing
+training data. To run MD simulations, GaPFlow needs LAMMPS with the packages
+EXTRA-FIX, MANYBODY and MOLECULE. There are two ways to provide it:</p>
+<ol class="arabic">
+<li><p>Install GaPFlow from source, which builds LAMMPS with MPI. You need MPI
+(e.g. via <code class="docutils literal notranslate"><span class="pre">apt</span> <span class="pre">install</span> <span class="pre">openmpi-bin</span> <span class="pre">libopenmpi-dev</span></code> on Debian-based systems,
+or the MPI module on a cluster) and a C++ compiler. Then run</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">pip</span> <span class="n">install</span> <span class="o">--</span><span class="n">no</span><span class="o">-</span><span class="n">binary</span> <span class="n">GaPFlow</span> <span class="n">GaPFlow</span><span class="p">[</span><span class="n">parallel</span><span class="p">]</span>
 </pre></div>
 </div>
+</li>
+<li><p>Use an installed LAMMPS Python module (<code class="docutils literal notranslate"><span class="pre">import</span> <span class="pre">lammps</span></code>), e.g. from your
+cluster, conda-forge or your own LAMMPS build (as a shared library, with
+the packages above). GaPFlow uses it if it was not installed with LAMMPS.</p></li>
+</ol>
 <p>You can check your installation by running <code class="docutils literal notranslate"><span class="pre">gpf_info</span></code> from the command line.</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="o">==========</span>
 <span class="n">GaPFlow</span>
@@ -419,8 +429,11 @@ You need to have MPI installed (e.g. via <code class="docutils literal notransla
 <span class="o">==========</span>
 <span class="n">LAMMPS</span>
 <span class="o">==========</span>
+<span class="n">Source</span><span class="p">:</span> <span class="n">built</span> <span class="k">with</span> <span class="n">GaPFlow</span>
 <span class="n">Version</span><span class="p">:</span> <span class="o">...</span>
-<span class="n">Shared</span> <span class="n">lib</span><span class="p">:</span> <span class="o">&lt;</span><span class="n">path</span><span class="o">-</span><span class="n">to</span><span class="o">-</span><span class="n">your</span><span class="o">-</span><span class="n">python</span><span class="o">-</span><span class="n">env</span><span class="o">&gt;/</span><span class="n">lib</span><span class="o">/</span><span class="n">python3</span><span class="o">.</span><span class="n">X</span><span class="o">/</span><span class="n">site</span><span class="o">-</span><span class="n">packages</span><span class="o">/</span><span class="n">GaPFlow</span><span class="o">/</span><span class="n">_vendor</span><span class="o">/</span><span class="n">lammps</span><span class="o">/</span><span class="n">liblammps_mpi</span><span class="o">.</span><span class="p">[</span><span class="n">so</span><span class="p">,</span><span class="n">dylib</span><span class="p">]</span>
+<span class="n">Shared</span> <span class="n">lib</span><span class="p">:</span> <span class="o">&lt;</span><span class="n">path</span><span class="o">-</span><span class="n">to</span><span class="o">-</span><span class="n">your</span><span class="o">-</span><span class="n">python</span><span class="o">-</span><span class="n">env</span><span class="o">&gt;/</span><span class="n">lib</span><span class="o">/</span><span class="n">pythonX</span><span class="o">.</span><span class="n">Y</span><span class="o">/</span><span class="n">site</span><span class="o">-</span><span class="n">packages</span><span class="o">/</span><span class="n">GaPFlow</span><span class="o">/</span><span class="n">_vendor</span><span class="o">/</span><span class="n">lammps</span><span class="o">/</span><span class="n">liblammps_mpi</span><span class="o">.</span><span class="n">so</span>
+<span class="n">Python</span> <span class="n">module</span><span class="p">:</span> <span class="o">&lt;</span><span class="n">path</span><span class="o">-</span><span class="n">to</span><span class="o">-</span><span class="n">your</span><span class="o">-</span><span class="n">python</span><span class="o">-</span><span class="n">env</span><span class="o">&gt;/</span><span class="n">lib</span><span class="o">/</span><span class="n">pythonX</span><span class="o">.</span><span class="n">Y</span><span class="o">/</span><span class="n">site</span><span class="o">-</span><span class="n">packages</span><span class="o">/</span><span class="n">GaPFlow</span><span class="o">/</span><span class="n">_vendor</span><span class="o">/</span><span class="n">lammps</span>
+<span class="n">Executable</span><span class="p">:</span> <span class="o">&lt;</span><span class="n">path</span><span class="o">-</span><span class="n">to</span><span class="o">-</span><span class="n">your</span><span class="o">-</span><span class="n">python</span><span class="o">-</span><span class="n">env</span><span class="o">&gt;/</span><span class="n">lib</span><span class="o">/</span><span class="n">pythonX</span><span class="o">.</span><span class="n">Y</span><span class="o">/</span><span class="n">site</span><span class="o">-</span><span class="n">packages</span><span class="o">/</span><span class="n">GaPFlow</span><span class="o">/</span><span class="n">_vendor</span><span class="o">/</span><span class="n">lammps</span><span class="o">/</span><span class="n">lmp_mpi</span>
 <span class="n">MPI</span><span class="p">:</span> <span class="kc">True</span>
 <span class="n">mpi4py</span><span class="p">:</span> <span class="kc">True</span>
 <span class="n">packages</span><span class="p">:</span> <span class="p">[</span><span class="s1">'EXTRA-FIX'</span><span class="p">,</span> <span class="s1">'MANYBODY'</span><span class="p">,</span> <span class="s1">'MOLECULE'</span><span class="p">]</span>
@@ -433,6 +446,8 @@ You need to have MPI installed (e.g. via <code class="docutils literal notransla
 <span class="n">MPI</span><span class="p">:</span> <span class="kc">False</span>
 </pre></div>
 </div>
+<p>Installations from source also contain the LAMMPS executable, which can be run with
+<code class="docutils literal notranslate"><span class="pre">gpf_lmp</span></code>, e.g. <code class="docutils literal notranslate"><span class="pre">mpirun</span> <span class="pre">-n</span> <span class="pre">4</span> <span class="pre">gpf_lmp</span> <span class="pre">-in</span> <span class="pre">in.lmp</span></code>.</p>
 <p>We currently do not use parallel functionalities of µGrid, so MPI support is not required.</p>
 </section>
 <section id="minimal-example">

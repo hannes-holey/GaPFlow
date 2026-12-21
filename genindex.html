@@ -49,7 +49,7 @@
     <link rel="search" title="Search" href="search.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="1.3.1.dev3" />
+  <meta name="docsearch:version" content="1.4.1.dev9" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -189,6 +189,7 @@
 <li class="toctree-l1"><a class="reference internal" href="index.html">GaPFlow</a></li>
 <li class="toctree-l1"><a class="reference internal" href="quickstart.html">Quick start</a></li>
 <li class="toctree-l1"><a class="reference internal" href="visualization.html">Visualization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="parallel_md.html">Running the initial MD database as separate jobs</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="tutorials/index.html">Tutorials</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l2"><a class="reference internal" href="tutorials/01_macro_equations.html">1. Governing equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="tutorials/02_stress_sympy.html">2. Viscous stress tensor calculation with wall slip</a></li>
@@ -621,6 +622,18 @@
 </li>
       <li><a href="api/summary/GaPFlow.models.sound.html#GaPFlow.models.sound.eos_sound_velocity">eos_sound_velocity() (in module GaPFlow.models.sound)</a>
 </li>
+      <li><a href="api/summary/GaPFlow.md.GoldAlkane.html#GaPFlow.md.GoldAlkane.execute">execute() (GaPFlow.md.GoldAlkane method)</a>
+
+      <ul>
+        <li><a href="api/summary/GaPFlow.md.LennardJones.html#GaPFlow.md.LennardJones.execute">(GaPFlow.md.LennardJones method)</a>
+</li>
+        <li><a href="api/summary/GaPFlow.md.Mock.html#GaPFlow.md.Mock.execute">(GaPFlow.md.Mock method)</a>
+</li>
+        <li><a href="api/summary/GaPFlow.md.MolecularDynamics.html#GaPFlow.md.MolecularDynamics.execute">(GaPFlow.md.MolecularDynamics method)</a>
+</li>
+      </ul></li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api/summary/GaPFlow.models.BulkStress.html#GaPFlow.models.BulkStress.extra">extra (GaPFlow.models.BulkStress property)</a>
 
       <ul>
@@ -631,8 +644,6 @@
         <li><a href="api/summary/GaPFlow.models.WallStress.html#GaPFlow.models.WallStress.extra">(GaPFlow.models.WallStress property)</a>
 </li>
       </ul></li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api/summary/GaPFlow.models.viscosity.html#GaPFlow.models.viscosity.eyring_shear">eyring_shear() (in module GaPFlow.models.viscosity)</a>
 </li>
   </ul></td>
@@ -641,6 +652,16 @@
 <h2 id="F">F</h2>
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api/summary/GaPFlow.md.GoldAlkane.html#GaPFlow.md.GoldAlkane.finalize">finalize() (GaPFlow.md.GoldAlkane method)</a>
+
+      <ul>
+        <li><a href="api/summary/GaPFlow.md.LennardJones.html#GaPFlow.md.LennardJones.finalize">(GaPFlow.md.LennardJones method)</a>
+</li>
+        <li><a href="api/summary/GaPFlow.md.Mock.html#GaPFlow.md.Mock.finalize">(GaPFlow.md.Mock method)</a>
+</li>
+        <li><a href="api/summary/GaPFlow.md.MolecularDynamics.html#GaPFlow.md.MolecularDynamics.finalize">(GaPFlow.md.MolecularDynamics method)</a>
+</li>
+      </ul></li>
       <li><a href="api/summary/GaPFlow.models.BulkStress.html#GaPFlow.models.BulkStress.fix_noise">fix_noise (GaPFlow.models.BulkStress attribute)</a>
 
       <ul>
@@ -825,6 +846,16 @@
 </li>
       <li><a href="api/summary/GaPFlow.Problem.html#GaPFlow.Problem.is_anisotropic">is_anisotropic (GaPFlow.Problem property)</a>
 </li>
+      <li><a href="api/summary/GaPFlow.md.GoldAlkane.html#GaPFlow.md.GoldAlkane.is_complete">is_complete() (GaPFlow.md.GoldAlkane method)</a>
+
+      <ul>
+        <li><a href="api/summary/GaPFlow.md.LennardJones.html#GaPFlow.md.LennardJones.is_complete">(GaPFlow.md.LennardJones method)</a>
+</li>
+        <li><a href="api/summary/GaPFlow.md.Mock.html#GaPFlow.md.Mock.is_complete">(GaPFlow.md.Mock method)</a>
+</li>
+        <li><a href="api/summary/GaPFlow.md.MolecularDynamics.html#GaPFlow.md.MolecularDynamics.is_complete">(GaPFlow.md.MolecularDynamics method)</a>
+</li>
+      </ul></li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api/summary/GaPFlow.models.BulkStress.html#GaPFlow.models.BulkStress.is_gp_model">is_gp_model (GaPFlow.models.BulkStress attribute)</a>
@@ -1112,12 +1143,12 @@
 </li>
       <li><a href="api/summary/GaPFlow.viz.plotting.html#GaPFlow.viz.plotting.plot_height">plot_height() (in module GaPFlow.viz.plotting)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api/summary/GaPFlow.viz.plotting.html#GaPFlow.viz.plotting.plot_history">plot_history() (in module GaPFlow.viz.plotting)</a>
 </li>
       <li><a href="api/summary/GaPFlow.Problem.html#GaPFlow.Problem.plot_topo">plot_topo() (GaPFlow.Problem method)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api/summary/GaPFlow.models.pressure.html#GaPFlow.models.pressure.power_law">power_law() (in module GaPFlow.models.pressure)</a>
 
       <ul>
@@ -1136,6 +1167,16 @@
       </ul></li>
       <li><a href="api/summary/GaPFlow.integrate.html#GaPFlow.integrate.predictor_corrector">predictor_corrector() (in module GaPFlow.integrate)</a>
 </li>
+      <li><a href="api/summary/GaPFlow.md.GoldAlkane.html#GaPFlow.md.GoldAlkane.prepare">prepare() (GaPFlow.md.GoldAlkane method)</a>
+
+      <ul>
+        <li><a href="api/summary/GaPFlow.md.LennardJones.html#GaPFlow.md.LennardJones.prepare">(GaPFlow.md.LennardJones method)</a>
+</li>
+        <li><a href="api/summary/GaPFlow.md.Mock.html#GaPFlow.md.Mock.prepare">(GaPFlow.md.Mock method)</a>
+</li>
+        <li><a href="api/summary/GaPFlow.md.MolecularDynamics.html#GaPFlow.md.MolecularDynamics.prepare">(GaPFlow.md.MolecularDynamics method)</a>
+</li>
+      </ul></li>
       <li><a href="api/summary/GaPFlow.models.Pressure.html#GaPFlow.models.Pressure">Pressure (class in GaPFlow.models)</a>
 </li>
       <li><a href="api/summary/GaPFlow.models.BulkStress.html#GaPFlow.models.BulkStress.pressure">pressure (GaPFlow.models.BulkStress property)</a>

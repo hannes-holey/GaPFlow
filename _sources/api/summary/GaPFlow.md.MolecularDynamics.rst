@@ -15,6 +15,10 @@
    
       ~MolecularDynamics.__init__
       ~MolecularDynamics.build_input_files
+      ~MolecularDynamics.execute
+      ~MolecularDynamics.finalize
+      ~MolecularDynamics.is_complete
+      ~MolecularDynamics.prepare
       ~MolecularDynamics.read_lateral_output
       ~MolecularDynamics.read_output
       ~MolecularDynamics.read_wall_output

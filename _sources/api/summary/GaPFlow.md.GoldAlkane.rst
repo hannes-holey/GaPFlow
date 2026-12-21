@@ -15,6 +15,10 @@
    
       ~GoldAlkane.__init__
       ~GoldAlkane.build_input_files
+      ~GoldAlkane.execute
+      ~GoldAlkane.finalize
+      ~GoldAlkane.is_complete
+      ~GoldAlkane.prepare
       ~GoldAlkane.read_lateral_output
       ~GoldAlkane.read_output
       ~GoldAlkane.read_wall_output

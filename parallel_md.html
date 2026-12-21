@@ -1,0 +1,618 @@
+
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="./" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Running the initial MD database as separate jobs &#8212; GaPFlow  documentation</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=90905a2f556bf617f1a9" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=90905a2f556bf617f1a9" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+    <link rel="stylesheet" type="text/css" href="_static/styles/sphinx-book-theme.css?v=4418a689" />
+    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="_static/scripts/fontawesome.js?digest=90905a2f556bf617f1a9"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
+
+    <script src="_static/documentation_options.js?v=9eb32ce0"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="_static/scripts/sphinx-book-theme.js?v=fab101a9"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'parallel_md';</script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Tutorials" href="tutorials/index.html" />
+    <link rel="prev" title="Visualization" href="visualization.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="1.4.1.dev9" />
+  
+    
+    <script src="_static/searchtools.js"></script>
+    <script src="_static/language_data.js"></script>
+    <script src="searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search..."
+         aria-label="Search..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+    
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">GaPFlow  documentation</p>
+  
+</a></div>
+        <div class="sidebar-primary-item">
+
+<button class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button></div>
+        <div class="sidebar-primary-item"><nav class="bd-links bd-docs-nav" aria-label="Main">
+    <div class="bd-toc-item navbar-nav active">
+        <p aria-level="2" class="caption" role="heading"><span class="caption-text">Table of Contents</span></p>
+<ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="index.html">GaPFlow</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quickstart.html">Quick start</a></li>
+<li class="toctree-l1"><a class="reference internal" href="visualization.html">Visualization</a></li>
+<li class="toctree-l1 current active"><a class="current reference internal" href="#">Running the initial MD database as separate jobs</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="tutorials/index.html">Tutorials</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="tutorials/01_macro_equations.html">1. Governing equations</a></li>
+<li class="toctree-l2"><a class="reference internal" href="tutorials/02_stress_sympy.html">2. Viscous stress tensor calculation with wall slip</a></li>
+<li class="toctree-l2"><a class="reference internal" href="tutorials/03_constitutive_laws.html">3. Constitutive laws</a></li>
+<li class="toctree-l2"><a class="reference internal" href="tutorials/04_confined_fluids.html">4. Dynamics of highly confined fluids</a></li>
+<li class="toctree-l2"><a class="reference internal" href="tutorials/05_lubrication_1d.html">5. Lubrication (1D)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="tutorials/06_lubrication_2d.html">6. Lubrication (2D)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="tutorials/07_gp_mock.html">7. Gaussian process regression and active learning</a></li>
+<li class="toctree-l2"><a class="reference internal" href="tutorials/08_gp_md.html">8. Gaussian process regression with MD data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="tutorials/09_elastic_deformation.html">9. Elastic Deformation</a></li>
+</ul>
+</details></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="api/index.html">API Reference</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="api/summary/GaPFlow.Problem.html">GaPFlow.Problem</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/summary/GaPFlow.Database.html">GaPFlow.Database</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/summary/GaPFlow.integrate.html">GaPFlow.integrate</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/summary/GaPFlow.models.gp.GaussianProcessSurrogate.html">GaPFlow.models.gp.GaussianProcessSurrogate</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/summary/GaPFlow.models.Pressure.html">GaPFlow.models.Pressure</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/summary/GaPFlow.models.BulkStress.html">GaPFlow.models.BulkStress</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/summary/GaPFlow.models.WallStress.html">GaPFlow.models.WallStress</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/summary/GaPFlow.models.pressure.html">GaPFlow.models.pressure</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/summary/GaPFlow.models.sound.html">GaPFlow.models.sound</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/summary/GaPFlow.models.viscosity.html">GaPFlow.models.viscosity</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/summary/GaPFlow.models.viscous.html">GaPFlow.models.viscous</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/summary/GaPFlow.md.MolecularDynamics.html">GaPFlow.md.MolecularDynamics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/summary/GaPFlow.md.Mock.html">GaPFlow.md.Mock</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/summary/GaPFlow.md.LennardJones.html">GaPFlow.md.LennardJones</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/summary/GaPFlow.md.GoldAlkane.html">GaPFlow.md.GoldAlkane</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/summary/GaPFlow.md.moltemplate.html">GaPFlow.md.moltemplate</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/summary/GaPFlow.topography.Topography.html">GaPFlow.topography.Topography</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/summary/GaPFlow.topography.ElasticDeformation.html">GaPFlow.topography.ElasticDeformation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/summary/GaPFlow.viz.animations.html">GaPFlow.viz.animations</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/summary/GaPFlow.viz.plotting.html">GaPFlow.viz.plotting</a></li>
+</ul>
+</details></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/hannes-holey/hans">Github repository</a></li>
+</ul>
+
+    </div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+
+<div class="sbt-scroll-pixel-helper"></div>
+
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item"><button class="sidebar-toggle primary-toggle btn btn-sm" title="Toggle primary sidebar" data-bs-placement="bottom" data-bs-toggle="tooltip">
+  <span class="fa-solid fa-bars"></span>
+</button></div>
+      
+    </div>
+  
+  
+    <div class="header-article-items__end">
+      
+        <div class="header-article-item">
+
+<div class="article-header-buttons">
+
+
+
+
+
+<div class="dropdown dropdown-download-buttons">
+  <button class="btn dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Download this page">
+    <i class="fas fa-download"></i>
+  </button>
+  <ul class="dropdown-menu">
+      
+      
+      
+      <li><a href="_sources/parallel_md.rst" target="_blank"
+   class="btn btn-sm btn-download-source-button dropdown-item"
+   title="Download source file"
+   data-bs-placement="left" data-bs-toggle="tooltip"
+>
+  
+
+<span class="btn__icon-container">
+  <i class="fas fa-file"></i>
+  </span>
+<span class="btn__text-container">.rst</span>
+</a>
+</li>
+      
+      
+      
+      
+      <li>
+<button onclick="window.print()"
+  class="btn btn-sm btn-download-pdf-button dropdown-item"
+  title="Print to PDF"
+  data-bs-placement="left" data-bs-toggle="tooltip"
+>
+  
+
+<span class="btn__icon-container">
+  <i class="fas fa-file-pdf"></i>
+  </span>
+<span class="btn__text-container">.pdf</span>
+</button>
+</li>
+      
+  </ul>
+</div>
+
+
+
+
+<button onclick="toggleFullScreen()"
+  class="btn btn-sm btn-fullscreen-button pst-navbar-icon"
+  title="Fullscreen mode"
+  data-bs-placement="bottom" data-bs-toggle="tooltip"
+>
+  
+
+<span class="btn__icon-container">
+  <i class="fas fa-expand"></i>
+  </span>
+
+</button>
+
+
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg fa-fw" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg fa-fw" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg fa-fw" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg fa-fw me-1"></i>System Settings</button></li>
+    <li><button class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg fa-fw me-1"></i>Light</button></li>
+    <li><button class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg fa-fw me-1"></i>Dark</button></li>
+  </ul>
+</div>
+
+
+<button class="btn btn-sm pst-navbar-icon search-button search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+    <i class="fa-solid fa-magnifying-glass fa-lg"></i>
+</button>
+<button class="sidebar-toggle secondary-toggle btn btn-sm pst-navbar-icon" title="Toggle secondary sidebar" data-bs-placement="bottom" data-bs-toggle="tooltip">
+    <span class="fa-solid fa-list"></span>
+</button>
+</div></div>
+      
+    </div>
+  
+</div>
+</div>
+              
+              
+
+<div id="jb-print-docs-body" class="onlyprint">
+    <h1>Running the initial MD database as separate jobs</h1>
+    <!-- Table of contents -->
+    <div id="print-main-content">
+        <div id="jb-print-toc">
+            
+            <div>
+                <h2> Contents </h2>
+            </div>
+            <nav aria-label="Page">
+                <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#workflow">Workflow</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#running-the-jobs">Running the jobs</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#notes">Notes</a></li>
+</ul>
+            </nav>
+        </div>
+    </div>
+</div>
+
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="running-the-initial-md-database-as-separate-jobs">
+<h1>Running the initial MD database as separate jobs<a class="headerlink" href="#running-the-initial-md-database-as-separate-jobs" title="Link to this heading">#</a></h1>
+<p>When a simulation with GP surrogate models starts with fewer training
+datasets than <code class="docutils literal notranslate"><span class="pre">init_size</span></code>, GaPFlow generates the missing initial MD
+runs (sampled with <code class="docutils literal notranslate"><span class="pre">init_method</span></code>) and by default runs them one after
+the other before the continuum simulation starts. These runs are
+independent of each other. With <code class="docutils literal notranslate"><span class="pre">parallel:</span> <span class="pre">true</span></code> in the <code class="docutils literal notranslate"><span class="pre">db</span></code>
+section, GaPFlow only prepares them, so that you can run them at the
+same time as separate jobs, e.g. as a SLURM array job.</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">db</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">dtool_path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">data/train</span><span class="w">   </span><span class="c1"># required with parallel: true</span>
+<span class="w">    </span><span class="nt">init_size</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5</span>
+<span class="w">    </span><span class="nt">init_method</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">lhc</span>
+<span class="w">    </span><span class="nt">parallel</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span><span class="w">           </span><span class="c1"># default: false</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">parallel:</span> <span class="pre">true</span></code> requires a <code class="docutils literal notranslate"><span class="pre">dtool_path</span></code>, because the prepared runs
+must be found again on the next start. The option only applies to the
+initial database. MD runs added later during active learning still run
+one after the other. With mock MD data (no <code class="docutils literal notranslate"><span class="pre">md</span></code> section), the option is
+ignored with a warning.</p>
+<section id="workflow">
+<h2>Workflow<a class="headerlink" href="#workflow" title="Link to this heading">#</a></h2>
+<ol class="arabic">
+<li><p><strong>Prepare.</strong> Start GaPFlow as usual:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>GaPFlow<span class="w"> </span>-i<span class="w"> </span>my_input_file.yaml
+</pre></div>
+</div>
+<p>GaPFlow writes the LAMMPS input files of each missing run into a dtool
+dataset in <code class="docutils literal notranslate"><span class="pre">dtool_path</span></code> (not frozen yet), writes the files
+<code class="docutils literal notranslate"><span class="pre">md_runs.txt</span></code> and <code class="docutils literal notranslate"><span class="pre">run_md.sh</span></code> into <code class="docutils literal notranslate"><span class="pre">dtool_path</span></code>, prints how to
+run them, and stops. The output directory of this start contains no
+results yet and is removed (also without time stamps), so the next
+start can write into the same location.</p>
+</li>
+<li><p><strong>Run.</strong> Run the prepared MD simulations with the generated script,
+in whatever way suits your computer (see below).</p></li>
+<li><p><strong>Continue.</strong> Start GaPFlow again with the same input file. Finished
+runs are read, their README is written and the datasets are frozen.
+If all runs have finished, the continuum simulation starts. Otherwise
+GaPFlow stops again, and <code class="docutils literal notranslate"><span class="pre">md_runs.txt</span></code> lists the runs that are still
+missing. Runs that are already prepared are not prepared again.</p></li>
+</ol>
+</section>
+<section id="running-the-jobs">
+<h2>Running the jobs<a class="headerlink" href="#running-the-jobs" title="Link to this heading">#</a></h2>
+<p>Each line of <code class="docutils literal notranslate"><span class="pre">md_runs.txt</span></code> holds the number of MPI processes (<code class="docutils literal notranslate"><span class="pre">ncpu</span></code>
+in the <code class="docutils literal notranslate"><span class="pre">md</span></code> section), the data directory and the LAMMPS input file of
+one run. <code class="docutils literal notranslate"><span class="pre">run_md.sh</span></code> runs either all of them or a single one:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>bash<span class="w"> </span>data/train/run_md.sh<span class="w">       </span><span class="c1"># all runs, one after the other</span>
+bash<span class="w"> </span>data/train/run_md.sh<span class="w"> </span><span class="m">3</span><span class="w">     </span><span class="c1"># only run 3 (line 3 of md_runs.txt)</span>
+</pre></div>
+</div>
+<p>Each run is started in its data directory with the LAMMPS of the GaPFlow
+installation that prepared the runs. For installations from source, this
+is the LAMMPS executable built with GaPFlow (the one <code class="docutils literal notranslate"><span class="pre">gpf_lmp</span></code> runs,
+see <code class="docutils literal notranslate"><span class="pre">gpf_info</span></code>):</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>mpirun<span class="w"> </span>-n<span class="w"> </span>&lt;ncpu&gt;<span class="w"> </span>&lt;path&gt;/GaPFlow/_vendor/lammps/lmp_mpi<span class="w"> </span>-in<span class="w"> </span>&lt;input<span class="w"> </span>file&gt;
+</pre></div>
+</div>
+<p>With an external LAMMPS Python module, GaPFlow’s MD runner is used
+instead, with the Python interpreter that prepared the runs:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>mpirun<span class="w"> </span>-n<span class="w"> </span>&lt;ncpu&gt;<span class="w"> </span>&lt;python&gt;<span class="w"> </span>-m<span class="w"> </span>GaPFlow.md.runner<span class="w"> </span>&lt;input<span class="w"> </span>file&gt;
+</pre></div>
+</div>
+<p>Both are called with absolute paths, so the jobs do not depend on the
+environment being activated. For runs on several cores, GaPFlow needs to
+be installed with parallel LAMMPS (see <a class="reference internal" href="quickstart.html"><span class="doc">Quick start</span></a>), and the jobs
+need to run where this installation is available. The MPI launcher can
+be replaced with the environment variable <code class="docutils literal notranslate"><span class="pre">MPIRUN</span></code>, e.g. to use
+<code class="docutils literal notranslate"><span class="pre">srun</span></code>:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">MPIRUN</span><span class="o">=</span><span class="s2">"srun -n"</span><span class="w"> </span>bash<span class="w"> </span>data/train/run_md.sh<span class="w"> </span><span class="m">3</span>
+</pre></div>
+</div>
+<p>With an empty <code class="docutils literal notranslate"><span class="pre">MPIRUN</span></code>, the runs are started without MPI launcher (on
+one core), e.g. with the serial LAMMPS build:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">MPIRUN</span><span class="o">=</span><span class="w"> </span>bash<span class="w"> </span>data/train/run_md.sh<span class="w"> </span><span class="m">3</span>
+</pre></div>
+</div>
+<p>On a cluster with SLURM, all runs can be submitted as one array job,
+with one array task per line of <code class="docutils literal notranslate"><span class="pre">md_runs.txt</span></code>:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="ch">#!/bin/bash</span>
+<span class="c1">#SBATCH --job-name=gapflow-md</span>
+<span class="c1">#SBATCH --array=1-5          # number of runs</span>
+<span class="c1">#SBATCH --ntasks=4           # ncpu (maximum of the first column of md_runs.txt)</span>
+<span class="c1">#SBATCH --time=12:00:00</span>
+
+<span class="c1"># load the modules (MPI) that GaPFlow was built with here</span>
+
+<span class="nv">MPIRUN</span><span class="o">=</span><span class="s2">"srun -n"</span><span class="w"> </span>bash<span class="w"> </span>data/train/run_md.sh<span class="w"> </span><span class="nv">$SLURM_ARRAY_TASK_ID</span>
+</pre></div>
+</div>
+<p>For the gold/alkane system, <code class="docutils literal notranslate"><span class="pre">ncpu</span></code> is an upper limit and the number of
+processes of each run can be smaller (see <code class="docutils literal notranslate"><span class="pre">atoms_per_core</span></code>), which is
+why it is read from <code class="docutils literal notranslate"><span class="pre">md_runs.txt</span></code>.</p>
+<p>Alternatively, submit one job per run, or run them on a workstation in
+the background.</p>
+</section>
+<section id="notes">
+<h2>Notes<a class="headerlink" href="#notes" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p>A run counts as finished when its <code class="docutils literal notranslate"><span class="pre">log.lammps</span></code> contains the final
+line of a LAMMPS run (<code class="docutils literal notranslate"><span class="pre">Total</span> <span class="pre">wall</span> <span class="pre">time</span></code>). Runs that failed stay in
+<code class="docutils literal notranslate"><span class="pre">md_runs.txt</span></code> until they are rerun. To skip a run, delete its dataset
+directory from <code class="docutils literal notranslate"><span class="pre">dtool_path</span></code>.</p></li>
+<li><p>If you increase <code class="docutils literal notranslate"><span class="pre">init_size</span></code> between starts, GaPFlow prepares the
+additional runs on the next start.</p></li>
+<li><p>In a Python script, <code class="docutils literal notranslate"><span class="pre">Problem.run()</span></code> raises <code class="docutils literal notranslate"><span class="pre">GaPFlow.PendingMDRuns</span></code>
+(with the instructions as its message) instead of stopping the
+interpreter.</p></li>
+</ul>
+</section>
+</section>
+
+
+                </article>
+              
+
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="visualization.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Visualization</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="tutorials/index.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Tutorials</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item"><div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> Contents
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#workflow">Workflow</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#running-the-jobs">Running the jobs</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#notes">Notes</a></li>
+</ul>
+  </nav></div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+<div class="bd-footer-content__inner container">
+  
+  <div class="footer-item">
+    
+<p class="component-author">
+By Hannes Holey
+</p>
+
+  </div>
+  
+  <div class="footer-item">
+    
+
+  <p class="copyright">
+    
+      © Copyright 2025, Hannes Holey.
+      <br/>
+    
+  </p>
+
+  </div>
+  
+  <div class="footer-item">
+    
+  </div>
+  
+  <div class="footer-item">
+    
+  </div>
+  
+</div>
+          </footer>
+        
+
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9"></script>
+
+  <footer class="bd-footer">
+  </footer>
+  </body>
+</html>

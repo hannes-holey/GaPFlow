@@ -52,7 +52,7 @@
     <link rel="prev" title="GaPFlow.md.LennardJones" href="GaPFlow.md.LennardJones.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="1.3.1.dev3" />
+  <meta name="docsearch:version" content="1.4.1.dev9" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -194,6 +194,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../../index.html">GaPFlow</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../quickstart.html">Quick start</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../visualization.html">Visualization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../parallel_md.html">Running the initial MD database as separate jobs</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../tutorials/index.html">Tutorials</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../tutorials/01_macro_equations.html">1. Governing equations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../tutorials/02_stress_sympy.html">2. Viscous stress tensor calculation with wall slip</a></li>
@@ -386,11 +387,15 @@
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.GoldAlkane.__init__"><code class="docutils literal notranslate"><span class="pre">GoldAlkane.__init__()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.GoldAlkane.build_input_files"><code class="docutils literal notranslate"><span class="pre">GoldAlkane.build_input_files()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.GoldAlkane.dtool_basepath"><code class="docutils literal notranslate"><span class="pre">GoldAlkane.dtool_basepath</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.GoldAlkane.execute"><code class="docutils literal notranslate"><span class="pre">GoldAlkane.execute()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.GoldAlkane.finalize"><code class="docutils literal notranslate"><span class="pre">GoldAlkane.finalize()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.GoldAlkane.is_complete"><code class="docutils literal notranslate"><span class="pre">GoldAlkane.is_complete()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.GoldAlkane.is_mock"><code class="docutils literal notranslate"><span class="pre">GoldAlkane.is_mock</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.GoldAlkane.main_file"><code class="docutils literal notranslate"><span class="pre">GoldAlkane.main_file</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.GoldAlkane.name"><code class="docutils literal notranslate"><span class="pre">GoldAlkane.name</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.GoldAlkane.num_worker"><code class="docutils literal notranslate"><span class="pre">GoldAlkane.num_worker</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.GoldAlkane.params"><code class="docutils literal notranslate"><span class="pre">GoldAlkane.params</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.GoldAlkane.prepare"><code class="docutils literal notranslate"><span class="pre">GoldAlkane.prepare()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.GoldAlkane.read_lateral_output"><code class="docutils literal notranslate"><span class="pre">GoldAlkane.read_lateral_output()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.GoldAlkane.read_output"><code class="docutils literal notranslate"><span class="pre">GoldAlkane.read_output()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.GoldAlkane.read_wall_output"><code class="docutils literal notranslate"><span class="pre">GoldAlkane.read_wall_output()</span></code></a></li>
@@ -436,6 +441,18 @@
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.md.GoldAlkane.build_input_files" title="GaPFlow.md.GoldAlkane.build_input_files"><code class="xref py py-obj docutils literal notranslate"><span class="pre">build_input_files</span></code></a>(dataset, location, X)</p></td>
 <td><p>Builds LAMMPS input files based on GP inputs</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.md.GoldAlkane.execute" title="GaPFlow.md.GoldAlkane.execute"><code class="xref py py-obj docutils literal notranslate"><span class="pre">execute</span></code></a>(location)</p></td>
+<td><p>Run the LAMMPS simulation of a prepared dataset (in its data directory).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.md.GoldAlkane.finalize" title="GaPFlow.md.GoldAlkane.finalize"><code class="xref py py-obj docutils literal notranslate"><span class="pre">finalize</span></code></a>(dataset, location, X_target[, walltime])</p></td>
+<td><p>Read the output of a finished MD simulation, write the README and freeze the dataset.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.md.GoldAlkane.is_complete" title="GaPFlow.md.GoldAlkane.is_complete"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_complete</span></code></a>(location)</p></td>
+<td><p>Whether the MD simulation of a prepared dataset has finished.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#GaPFlow.md.GoldAlkane.prepare" title="GaPFlow.md.GoldAlkane.prepare"><code class="xref py py-obj docutils literal notranslate"><span class="pre">prepare</span></code></a>(X_target, tag)</p></td>
+<td><p>Create a dtool proto dataset and write the LAMMPS input files into it.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#GaPFlow.md.GoldAlkane.read_lateral_output" title="GaPFlow.md.GoldAlkane.read_lateral_output"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_lateral_output</span></code></a>(X)</p></td>
 <td><p>Gap averages of the lateral normal stresses, if the sampling run wrote the stress sums (stress_sum.dat, see examples/lmp/mol/static/in.run.sample.lmp).</p></td>
@@ -503,6 +520,42 @@
 <dd><p>File location, where dtool datasets are written into (default is ‘/tmp/’).</p>
 </dd></dl>
 
+<dl class="py method">
+<dt class="sig sig-object py" id="GaPFlow.md.GoldAlkane.execute">
+<span class="sig-name descname"><span class="pre">execute</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">location</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#GaPFlow.md.GoldAlkane.execute" title="Link to this definition">#</a></dt>
+<dd><p>Run the LAMMPS simulation of a prepared dataset (in its data directory).</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="GaPFlow.md.GoldAlkane.finalize">
+<span class="sig-name descname"><span class="pre">finalize</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">dataset</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">location</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">X_target</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">walltime</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#GaPFlow.md.GoldAlkane.finalize" title="Link to this definition">#</a></dt>
+<dd><p>Read the output of a finished MD simulation, write the README and freeze the dataset.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>dataset</strong> (<em>dtoolcore.ProtoDataSet</em>) – The proto dataset.</p></li>
+<li><p><strong>location</strong> (<em>str</em>) – Local path of the proto dataset.</p></li>
+<li><p><strong>X_target</strong> (<em>Array</em>) – The training input.</p></li>
+<li><p><strong>walltime</strong> (<em>datetime.timedelta</em><em>, </em><em>optional</em>) – Wall time of the MD run (only for logging).</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Realized input, outputs, their standard error, lateral normal stresses
+and their standard error (see <a class="reference internal" href="#GaPFlow.md.GoldAlkane.run" title="GaPFlow.md.GoldAlkane.run"><code class="xref py py-meth docutils literal notranslate"><span class="pre">run()</span></code></a>).</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>tuple</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="GaPFlow.md.GoldAlkane.is_complete">
+<span class="sig-name descname"><span class="pre">is_complete</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">location</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#GaPFlow.md.GoldAlkane.is_complete" title="Link to this definition">#</a></dt>
+<dd><p>Whether the MD simulation of a prepared dataset has finished.</p>
+<p>The default looks for the final line of a LAMMPS log file (‘Total wall time’).</p>
+</dd></dl>
+
 <dl class="py attribute">
 <dt class="sig sig-object py" id="GaPFlow.md.GoldAlkane.is_mock">
 <span class="sig-name descname"><span class="pre">is_mock</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></span><a class="headerlink" href="#GaPFlow.md.GoldAlkane.is_mock" title="Link to this definition">#</a></dt>
@@ -527,6 +580,29 @@
 <dt class="sig sig-object py" id="GaPFlow.md.GoldAlkane.params">
 <span class="sig-name descname"><span class="pre">params</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span></span><a class="headerlink" href="#GaPFlow.md.GoldAlkane.params" title="Link to this definition">#</a></dt>
 <dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="GaPFlow.md.GoldAlkane.prepare">
+<span class="sig-name descname"><span class="pre">prepare</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">X_target</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tag</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#GaPFlow.md.GoldAlkane.prepare" title="Link to this definition">#</a></dt>
+<dd><p>Create a dtool proto dataset and write the LAMMPS input files into it.</p>
+<p>The target input is stored as a dataset annotation, so that the run can be
+finalized later (e.g. by a new GaPFlow process after the MD ran as a separate job).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>X_target</strong> (<em>Array</em>) – The training input.</p></li>
+<li><p><strong>tag</strong> (<em>int</em>) – A tag to attach to the dataset name.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p><ul class="simple">
+<li><p><em>dtoolcore.ProtoDataSet</em> – The proto dataset.</p></li>
+<li><p><em>str</em> – Local path of the proto dataset.</p></li>
+</ul>
+</p>
+</dd>
+</dl>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="GaPFlow.md.GoldAlkane.read_lateral_output">
@@ -649,11 +725,15 @@ initialization or in an active learning simulation.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.GoldAlkane.__init__"><code class="docutils literal notranslate"><span class="pre">GoldAlkane.__init__()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.GoldAlkane.build_input_files"><code class="docutils literal notranslate"><span class="pre">GoldAlkane.build_input_files()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.GoldAlkane.dtool_basepath"><code class="docutils literal notranslate"><span class="pre">GoldAlkane.dtool_basepath</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.GoldAlkane.execute"><code class="docutils literal notranslate"><span class="pre">GoldAlkane.execute()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.GoldAlkane.finalize"><code class="docutils literal notranslate"><span class="pre">GoldAlkane.finalize()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.GoldAlkane.is_complete"><code class="docutils literal notranslate"><span class="pre">GoldAlkane.is_complete()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.GoldAlkane.is_mock"><code class="docutils literal notranslate"><span class="pre">GoldAlkane.is_mock</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.GoldAlkane.main_file"><code class="docutils literal notranslate"><span class="pre">GoldAlkane.main_file</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.GoldAlkane.name"><code class="docutils literal notranslate"><span class="pre">GoldAlkane.name</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.GoldAlkane.num_worker"><code class="docutils literal notranslate"><span class="pre">GoldAlkane.num_worker</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.GoldAlkane.params"><code class="docutils literal notranslate"><span class="pre">GoldAlkane.params</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.GoldAlkane.prepare"><code class="docutils literal notranslate"><span class="pre">GoldAlkane.prepare()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.GoldAlkane.read_lateral_output"><code class="docutils literal notranslate"><span class="pre">GoldAlkane.read_lateral_output()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.GoldAlkane.read_output"><code class="docutils literal notranslate"><span class="pre">GoldAlkane.read_output()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#GaPFlow.md.GoldAlkane.read_wall_output"><code class="docutils literal notranslate"><span class="pre">GoldAlkane.read_wall_output()</span></code></a></li>

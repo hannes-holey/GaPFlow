@@ -15,6 +15,10 @@
    
       ~Mock.__init__
       ~Mock.build_input_files
+      ~Mock.execute
+      ~Mock.finalize
+      ~Mock.is_complete
+      ~Mock.prepare
       ~Mock.read_lateral_output
       ~Mock.read_output
       ~Mock.read_wall_output
