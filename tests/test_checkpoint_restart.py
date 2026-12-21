@@ -32,6 +32,7 @@ import numpy as np
 import pytest
 
 from GaPFlow import Problem
+from GaPFlow.parallel import MPI
 from GaPFlow.solver_implicit.checkpoint import _local_arrays
 
 CONFIG = """
@@ -148,6 +149,7 @@ properties:
 fem_solver:
     max_iter: 2
     R_norm_tol: 0.
+    scaling: false
     equations: {cavitation: True}
     physics: {inertia: True, squeeze: True}
 """
@@ -171,7 +173,6 @@ class Counter:
 
 @pytest.fixture
 def path(tmp_path_factory):
-    from mpi4py import MPI
     return MPI.COMM_WORLD.bcast(str(tmp_path_factory.mktemp('ckpt') / 'state.npz'), root=0)
 
 
@@ -239,8 +240,8 @@ def test_continuation(path):
     assert restarted.step == 4 and restarted.simtime == problem.simtime
     for name in ('jx', 'jy', 'p', 'theta', 'h', 'eta', 'T', 'k'):
         np.testing.assert_allclose(restarted.solver.fields.get_field(name), problem.solver.fields.get_field(name),
-                                   rtol=1e-9, atol=1e-9 * (name in ('jy', 'theta')), err_msg=name)
-    np.testing.assert_allclose(restarted.residual_buffer, problem.residual_buffer, rtol=1e-6)
+                                   rtol=0, atol=0, err_msg=name)
+    np.testing.assert_allclose(restarted.residual_buffer, problem.residual_buffer, rtol=0)
 
     state = restarted.solver.callbacks.stateful['Counter'].state
     assert state['n'] == 4 and state['phase'] == 'a' and state['nested']['done'] is False

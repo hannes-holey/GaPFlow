@@ -32,7 +32,7 @@ from GaPFlow.parallel import MPI
 from GaPFlow.problem import Problem
 from GaPFlow.solver_implicit.equations import Equations
 from GaPFlow.solver_implicit.physics.term_lib import (HANS_CAV, HANS_CAV_OSS, HANS_CAV_WALL_STRESS, P, REY, REY_CAV,
-                                                      SETS, hans, reynolds)
+                                                      SETS, hans)
 from GaPFlow.solver_implicit.terms import Dof, TermSet, term
 
 CONFIG = """

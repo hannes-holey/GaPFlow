@@ -46,8 +46,8 @@ poiseuille_x = term(
     fun=lambda rho, h, eta, d_dx_p: -rho * h ** 3 / (12 * eta) * d_dx_p,
     der={
         'd_dx_p': lambda rho, h, eta: -rho * h ** 3 / (12 * eta),
-        'p': lambda rho, drho_dp, h, eta, deta_dp, d_dx_p:
-            -(drho_dp - rho * deta_dp / eta) * h ** 3 / (12 * eta) * d_dx_p,
+        'p': lambda rho, drho_dp, h, eta, deta_dp, d_dx_p: (
+            -(drho_dp - rho * deta_dp / eta) * h ** 3 / (12 * eta) * d_dx_p),
     })
 
 poiseuille_y = term(
@@ -56,8 +56,8 @@ poiseuille_y = term(
     fun=lambda rho, h, eta, d_dy_p: -rho * h ** 3 / (12 * eta) * d_dy_p,
     der={
         'd_dy_p': lambda rho, h, eta: -rho * h ** 3 / (12 * eta),
-        'p': lambda rho, drho_dp, h, eta, deta_dp, d_dy_p:
-            -(drho_dp - rho * deta_dp / eta) * h ** 3 / (12 * eta) * d_dy_p,
+        'p': lambda rho, drho_dp, h, eta, deta_dp, d_dy_p: (
+            -(drho_dp - rho * deta_dp / eta) * h ** 3 / (12 * eta) * d_dy_p),
     })
 
 couette_x = term(
@@ -79,8 +79,8 @@ couette_y = term(
 cav_storage = term(
     name='reynolds.mass.cav_storage', res='mass',
     pde='-d/dt(rho h (1-theta))', label='Storage',
-    fun=lambda rho, h, theta, rho_prev, h_prev, theta_prev, dt:
-        -(rho * h * (1 - theta) - rho_prev * h_prev * (1 - theta_prev)) / dt,
+    fun=lambda rho, h, theta, rho_prev, h_prev, theta_prev, dt: (
+        -(rho * h * (1 - theta) - rho_prev * h_prev * (1 - theta_prev)) / dt),
     der={
         'p': lambda drho_dp, h, theta, dt: -drho_dp * h * (1 - theta) / dt,
         'theta': lambda rho, h, dt: rho * h / dt,
@@ -98,8 +98,8 @@ cav_couette_x_theta = term(
 cav_couette_x_rho = term(
     name='reynolds.mass.cav_couette_x_rho', res='mass',
     pde=COUETTE_CAV, label='Couette', part='2/4: x, rho gradient', note='drho_dp frozen',
-    fun=lambda U_bot, U_top, h, theta, drho_dp, d_dx_p:
-        -(U_bot + U_top) / 2 * h * (1 - theta) * drho_dp * d_dx_p,
+    fun=lambda U_bot, U_top, h, theta, drho_dp, d_dx_p: (
+        -(U_bot + U_top) / 2 * h * (1 - theta) * drho_dp * d_dx_p),
     der={
         'd_dx_p': lambda U_bot, U_top, h, theta, drho_dp: -(U_bot + U_top) / 2 * h * (1 - theta) * drho_dp,
         'theta': lambda U_bot, U_top, h, drho_dp, d_dx_p: (U_bot + U_top) / 2 * h * drho_dp * d_dx_p,
@@ -110,8 +110,8 @@ cav_couette_x_h = term(
     pde=COUETTE_CAV, label='Couette', part='3/4: x, h gradient',
     fun=lambda U_bot, U_top, rho, theta, d_dx_h: -(U_bot + U_top) / 2 * rho * (1 - theta) * d_dx_h,
     der={
-        'p': lambda U_bot, U_top, drho_dp, theta, d_dx_h:
-            -(U_bot + U_top) / 2 * drho_dp * (1 - theta) * d_dx_h,
+        'p': lambda U_bot, U_top, drho_dp, theta, d_dx_h: (
+            -(U_bot + U_top) / 2 * drho_dp * (1 - theta) * d_dx_h),
         'theta': lambda U_bot, U_top, rho, d_dx_h: (U_bot + U_top) / 2 * rho * d_dx_h,
     })
 
@@ -132,8 +132,8 @@ cav_couette_y = term(
 upg_storage = term(
     name='reynolds.mass.upg_storage', res='mass', test_deriv='x',
     pde='d/dx(tau_upg d/dt(rho h (1-theta)))', label='UPG storage',
-    fun=lambda tau_upg, rho, h, theta, rho_prev, h_prev, theta_prev, dt:
-        -tau_upg * (rho * h * (1 - theta) - rho_prev * h_prev * (1 - theta_prev)) / dt,
+    fun=lambda tau_upg, rho, h, theta, rho_prev, h_prev, theta_prev, dt: (
+        -tau_upg * (rho * h * (1 - theta) - rho_prev * h_prev * (1 - theta_prev)) / dt),
     der={
         'p': lambda tau_upg, drho_dp, h, theta, dt: -tau_upg * drho_dp * h * (1 - theta) / dt,
         'theta': lambda tau_upg, rho, h, dt: tau_upg * rho * h / dt,
@@ -152,11 +152,11 @@ upg_couette_x_theta = term(
 upg_couette_x_rho = term(
     name='reynolds.mass.upg_couette_x_rho', res='mass', test_deriv='x',
     pde=UPG_COUETTE, label='UPG Couette', part='2/3: rho gradient', note='drho_dp frozen',
-    fun=lambda tau_upg, U_bot, U_top, h, theta, drho_dp, d_dx_p:
-        -tau_upg * (U_bot + U_top) / 2 * h * (1 - theta) * drho_dp * d_dx_p,
+    fun=lambda tau_upg, U_bot, U_top, h, theta, drho_dp, d_dx_p: (
+        -tau_upg * (U_bot + U_top) / 2 * h * (1 - theta) * drho_dp * d_dx_p),
     der={
-        'd_dx_p': lambda tau_upg, U_bot, U_top, h, theta, drho_dp:
-            -tau_upg * (U_bot + U_top) / 2 * h * (1 - theta) * drho_dp,
+        'd_dx_p': lambda tau_upg, U_bot, U_top, h, theta, drho_dp: (
+            -tau_upg * (U_bot + U_top) / 2 * h * (1 - theta) * drho_dp),
         'theta': lambda tau_upg, U_bot, U_top, h, drho_dp, d_dx_p:
             tau_upg * (U_bot + U_top) / 2 * h * drho_dp * d_dx_p,
     })
@@ -164,11 +164,11 @@ upg_couette_x_rho = term(
 upg_couette_x_h = term(
     name='reynolds.mass.upg_couette_x_h', res='mass', test_deriv='x',
     pde=UPG_COUETTE, label='UPG Couette', part='3/3: h gradient',
-    fun=lambda tau_upg, U_bot, U_top, rho, theta, d_dx_h:
-        -tau_upg * (U_bot + U_top) / 2 * rho * (1 - theta) * d_dx_h,
+    fun=lambda tau_upg, U_bot, U_top, rho, theta, d_dx_h: (
+        -tau_upg * (U_bot + U_top) / 2 * rho * (1 - theta) * d_dx_h),
     der={
-        'p': lambda tau_upg, U_bot, U_top, drho_dp, theta, d_dx_h:
-            -tau_upg * (U_bot + U_top) / 2 * drho_dp * (1 - theta) * d_dx_h,
+        'p': lambda tau_upg, U_bot, U_top, drho_dp, theta, d_dx_h: (
+            -tau_upg * (U_bot + U_top) / 2 * drho_dp * (1 - theta) * d_dx_h),
         'theta': lambda tau_upg, U_bot, U_top, rho, d_dx_h: tau_upg * (U_bot + U_top) / 2 * rho * d_dx_h,
     })
 
@@ -192,11 +192,11 @@ upg_poiseuille_x_h = term(
 upg_poiseuille_x_eta = term(
     name='reynolds.mass.upg_poiseuille_x_eta', res='mass', test_deriv='x',
     pde=UPG_POISEUILLE, label='UPG Poiseuille', part='3/3: eta gradient', note='eta, deta_dp, deta_dh frozen',
-    fun=lambda tau_upg, rho, h, eta, deta_dp, deta_dh, d_dx_h, d_dx_p:
-        -tau_upg * rho * h ** 3 / (12 * eta ** 2) * (deta_dp * d_dx_p + deta_dh * d_dx_h) * d_dx_p,
+    fun=lambda tau_upg, rho, h, eta, deta_dp, deta_dh, d_dx_h, d_dx_p: (
+        -tau_upg * rho * h ** 3 / (12 * eta ** 2) * (deta_dp * d_dx_p + deta_dh * d_dx_h) * d_dx_p),
     der={
-        'd_dx_p': lambda tau_upg, rho, h, eta, deta_dp, deta_dh, d_dx_h, d_dx_p:
-            -tau_upg * rho * h ** 3 / (12 * eta ** 2) * (2 * deta_dp * d_dx_p + deta_dh * d_dx_h),
-        'p': lambda tau_upg, drho_dp, h, eta, deta_dp, deta_dh, d_dx_h, d_dx_p:
-            -tau_upg * drho_dp * h ** 3 / (12 * eta ** 2) * (deta_dp * d_dx_p + deta_dh * d_dx_h) * d_dx_p,
+        'd_dx_p': lambda tau_upg, rho, h, eta, deta_dp, deta_dh, d_dx_h, d_dx_p: (
+            -tau_upg * rho * h ** 3 / (12 * eta ** 2) * (2 * deta_dp * d_dx_p + deta_dh * d_dx_h)),
+        'p': lambda tau_upg, drho_dp, h, eta, deta_dp, deta_dh, d_dx_h, d_dx_p: (
+            -tau_upg * drho_dp * h ** 3 / (12 * eta ** 2) * (deta_dp * d_dx_p + deta_dh * d_dx_h) * d_dx_p),
     })

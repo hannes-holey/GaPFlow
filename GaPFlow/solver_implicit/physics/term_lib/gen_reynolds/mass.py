@@ -39,8 +39,8 @@ UPG_COUETTE = 'd/dx(tau_upg U_m d/dx(rho_eff h (1-theta)))'
 storage = term(
     name='gen_reynolds.mass.storage', res='mass',
     pde='-d/dt(rho_eff h (1-theta))', label='Storage',
-    fun=lambda rho_eff, h, theta, rho_eff_prev, h_prev, theta_prev, dt:
-        -(rho_eff * h * (1 - theta) - rho_eff_prev * h_prev * (1 - theta_prev)) / dt,
+    fun=lambda rho_eff, h, theta, rho_eff_prev, h_prev, theta_prev, dt: (
+        -(rho_eff * h * (1 - theta) - rho_eff_prev * h_prev * (1 - theta_prev)) / dt),
     der={
         'p': lambda drho_eff_dp, h, theta, dt: -drho_eff_dp * h * (1 - theta) / dt,
         'theta': lambda rho_eff, h, dt: rho_eff * h / dt,
@@ -98,8 +98,8 @@ couette_y = term(
 upg_storage = term(
     name='gen_reynolds.mass.upg_storage', res='mass', test_deriv='x',
     pde='d/dx(tau_upg d/dt(rho_eff h (1-theta)))', label='UPG storage',
-    fun=lambda tau_upg, rho_eff, h, theta, rho_eff_prev, h_prev, theta_prev, dt:
-        -tau_upg * (rho_eff * h * (1 - theta) - rho_eff_prev * h_prev * (1 - theta_prev)) / dt,
+    fun=lambda tau_upg, rho_eff, h, theta, rho_eff_prev, h_prev, theta_prev, dt: (
+        -tau_upg * (rho_eff * h * (1 - theta) - rho_eff_prev * h_prev * (1 - theta_prev)) / dt),
     der={
         'p': lambda tau_upg, drho_eff_dp, h, theta, dt: -tau_upg * drho_eff_dp * h * (1 - theta) / dt,
         'theta': lambda tau_upg, rho_eff, h, dt: tau_upg * rho_eff * h / dt,
@@ -108,8 +108,8 @@ upg_storage = term(
 upg_couette_x_theta = term(
     name='gen_reynolds.mass.upg_couette_x_theta', res='mass', test_deriv='x',
     pde=UPG_COUETTE, label='UPG Couette', part='1/3: theta gradient',
-    fun=lambda tau_upg, U_bot, U_top, rho_eff, h, d_dx_theta:
-        tau_upg * (U_bot + U_top) / 2 * rho_eff * h * d_dx_theta,
+    fun=lambda tau_upg, U_bot, U_top, rho_eff, h, d_dx_theta: (
+        tau_upg * (U_bot + U_top) / 2 * rho_eff * h * d_dx_theta),
     der={
         'p': lambda tau_upg, U_bot, U_top, drho_eff_dp, h, d_dx_theta:
             tau_upg * (U_bot + U_top) / 2 * drho_eff_dp * h * d_dx_theta,
@@ -119,11 +119,11 @@ upg_couette_x_theta = term(
 upg_couette_x_rho = term(
     name='gen_reynolds.mass.upg_couette_x_rho', res='mass', test_deriv='x',
     pde=UPG_COUETTE, label='UPG Couette', part='2/3: rho_eff(p) gradient', note='drho_eff_dp frozen',
-    fun=lambda tau_upg, U_bot, U_top, h, theta, drho_eff_dp, d_dx_p:
-        -tau_upg * (U_bot + U_top) / 2 * h * (1 - theta) * drho_eff_dp * d_dx_p,
+    fun=lambda tau_upg, U_bot, U_top, h, theta, drho_eff_dp, d_dx_p: (
+        -tau_upg * (U_bot + U_top) / 2 * h * (1 - theta) * drho_eff_dp * d_dx_p),
     der={
-        'd_dx_p': lambda tau_upg, U_bot, U_top, h, theta, drho_eff_dp:
-            -tau_upg * (U_bot + U_top) / 2 * h * (1 - theta) * drho_eff_dp,
+        'd_dx_p': lambda tau_upg, U_bot, U_top, h, theta, drho_eff_dp: (
+            -tau_upg * (U_bot + U_top) / 2 * h * (1 - theta) * drho_eff_dp),
         'theta': lambda tau_upg, U_bot, U_top, h, drho_eff_dp, d_dx_p:
             tau_upg * (U_bot + U_top) / 2 * h * drho_eff_dp * d_dx_p,
     })
@@ -131,11 +131,11 @@ upg_couette_x_rho = term(
 upg_couette_x_h = term(
     name='gen_reynolds.mass.upg_couette_x_h', res='mass', test_deriv='x',
     pde=UPG_COUETTE, label='UPG Couette', part='3/3: h gradient (incl. rho_eff(h))', note='drho_eff_dh frozen',
-    fun=lambda tau_upg, U_bot, U_top, rho_eff, h, drho_eff_dh, theta, d_dx_h:
-        -tau_upg * (U_bot + U_top) / 2 * (1 - theta) * (rho_eff + h * drho_eff_dh) * d_dx_h,
+    fun=lambda tau_upg, U_bot, U_top, rho_eff, h, drho_eff_dh, theta, d_dx_h: (
+        -tau_upg * (U_bot + U_top) / 2 * (1 - theta) * (rho_eff + h * drho_eff_dh) * d_dx_h),
     der={
-        'p': lambda tau_upg, U_bot, U_top, drho_eff_dp, theta, d_dx_h:
-            -tau_upg * (U_bot + U_top) / 2 * (1 - theta) * drho_eff_dp * d_dx_h,
+        'p': lambda tau_upg, U_bot, U_top, drho_eff_dp, theta, d_dx_h: (
+            -tau_upg * (U_bot + U_top) / 2 * (1 - theta) * drho_eff_dp * d_dx_h),
         'theta': lambda tau_upg, U_bot, U_top, rho_eff, h, drho_eff_dh, d_dx_h:
             tau_upg * (U_bot + U_top) / 2 * (rho_eff + h * drho_eff_dh) * d_dx_h,
     })

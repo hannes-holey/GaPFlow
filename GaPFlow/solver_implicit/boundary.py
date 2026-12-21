@@ -21,7 +21,6 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 #
-"""Boundary conditions of the implicit solver."""
 """Boundary conditions of the implicit solver, applied to the DOFs at the boundary nodes.
 
 - Dirichlet ('D'): the value is written into the DOF, the row of its residual is replaced by `dq = 0`.

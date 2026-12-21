@@ -199,6 +199,24 @@ def test_gradient(qfm, name, axis):
         np.testing.assert_allclose(q1, expected[::2, ::2] if name == 'jx' else expected, rtol=1e-12)
 
 
+def test_q2_grid(qfm):
+    """Q1 field at the Q2 nodes: Q1 shape functions, midpoints at periodic sides from the wrapped values."""
+    _, shape, _ = _grid(qfm, 'p')
+    values = np.random.default_rng(0).random(shape)
+    qfm.set_field('p', values, scatter=True)
+    q2 = qfm.get_field('p', gather=True, grid='Q2')
+    jx = qfm.get_field('jx', gather=True)
+    if qfm.decomp.rank == 0:
+        d = qfm.decomp
+        v = np.pad(values, ((0, int(d.periodic_x)), (0, int(d.periodic_y))), mode='wrap')
+        expected = np.empty((2 * v.shape[0] - 1, 2 * v.shape[1] - 1))
+        expected[::2, ::2] = v
+        expected[1::2, ::2] = 0.5 * (v[:-1] + v[1:])
+        expected[:, 1::2] = 0.5 * (expected[:, :-1:2] + expected[:, 2::2])
+        assert q2.shape == jx.shape
+        np.testing.assert_allclose(q2, expected[:q2.shape[0], :q2.shape[1]], rtol=1e-12)
+
+
 def test_unknown_key(qfm):
     with pytest.raises(KeyError, match='no nodal values'):
         qfm.get_field('does_not_exist')

@@ -308,20 +308,48 @@ class QuadFieldManager:
         gather : bool, optional
             False: values of this rank. True: global array on rank 0, None on the others (collective).
         grid : str, optional
-            'Q1': values at the Q1 nodes. By default the own grid of the field (`jx`, `jy`: Q2).
+            'Q1': values at the Q1 nodes. 'Q2': values at the Q2 nodes; Q1 fields interpolated with the Q1 shape
+            functions, pointwise models evaluated there from their arguments. By default the own grid of the field
+            (`jx`, `jy`: Q2).
         """
         return self._get_field(name, gather, grid, padded=False)
 
     def _get_field(self, name: str, gather: bool, grid: Optional[str], padded: bool) -> Optional[NDArray]:
         """`get_field`, with `padded`: incl. the ghost nodes."""
-        q2 = self._is_q2(name) and grid != 'Q1'
-        a = self._node_values(name) if q2 else self.get(name, 'node')
+        if grid not in (None, 'Q1', 'Q2'):
+            raise ValueError(f"grid must be 'Q1' or 'Q2', not {grid!r}")
+        q2 = grid == 'Q2' or (self._is_q2(name) and grid != 'Q1')
+        a = self._q2_values(name) if q2 else self.get(name, 'node')
         if not padded:
             g = 2 if q2 else 1
-            a = a[g:-g, g:-g]
+            n = self.decomp.nb_subdomain_grid_pts_P2 if q2 else self.decomp.nb_subdomain_grid_pts
+            a = a[g:g + n[0], g:g + n[1]]
         if not gather:
             return a.copy()
         return self.decomp.gather_global_padded(a, q2) if padded else self.decomp.gather_global(a, q2)
+
+    def _q2_values(self, name: str) -> NDArray:
+        """Values at the Q2 nodes incl. ghosts: Q2 fields as stored, Q1 fields interpolated, pointwise models
+        evaluated from their arguments at the Q2 nodes. Interpolated: without the outer Q2 ghost layer at the upper
+        sides."""
+        if self._is_q2(name):
+            return self._node_values(name)
+        model = None if self.is_field(name) else self.models.provider(name)
+        if model is not None:
+            return model.evaluate([self._q2_values(arg) for arg in model.args])[name]
+        return self._interpolate_to_q2(self.get(name, 'node'))
+
+    def _interpolate_to_q2(self, a: NDArray) -> NDArray:
+        """Q1 nodal values (padded) at the Q2 nodes of the squares between them, with the Q1 shape functions."""
+        q1, q2 = self.elements.Q1, self.elements.Q2
+        N = np.array([[f(x, y) for f in q1._N_funcs] for x, y in q2.square_node_offsets / 2])  # (Q2 node, Q1 node)
+        nx, ny = a.shape
+        nodes = np.stack([a[ox:nx - 1 + ox, oy:ny - 1 + oy] for ox, oy in q1.square_node_offsets])
+        values = np.einsum('pk,kij->pij', N, nodes)
+        out = np.empty((2 * nx - 1, 2 * ny - 1))
+        for (ox, oy), v in zip(q2.square_node_offsets, values):
+            out[ox:ox + 2 * (nx - 1):2, oy:oy + 2 * (ny - 1):2] = v
+        return out
 
     def add_field(self, name: str, value, scatter: bool = False) -> None:
         """Add a field at the Q1 nodes, as argument of terms and models. Parameters as in `set_field`."""

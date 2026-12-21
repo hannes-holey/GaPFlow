@@ -54,7 +54,7 @@ implicit_solver:
         gap_shear: true
     stabilization:
         upg: true
-        upg_factor: 1.0
+        upg_factor: 0.5
     max_it: 3
     tol_abs_resnorm: 1e-9
     scaling: True

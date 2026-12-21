@@ -197,8 +197,8 @@ upg_y_flux_y_h = term(
 upg_x_storage = term(
     name='hans.mass.upg_x_storage', res='mass', test_deriv='x',
     pde=UPG_STORAGE, label='UPG storage', part='1/2: test x',
-    fun=lambda f_x, rho, theta, rho_prev, theta_prev, dt:
-        -f_x * (rho * (1 - theta) - rho_prev * (1 - theta_prev)) / dt,
+    fun=lambda f_x, rho, theta, rho_prev, theta_prev, dt: (
+        -f_x * (rho * (1 - theta) - rho_prev * (1 - theta_prev)) / dt),
     der={
         'p': lambda f_x, drho_dp, theta, dt: -f_x * drho_dp * (1 - theta) / dt,
         'theta': lambda f_x, rho, dt: f_x * rho / dt,
@@ -207,8 +207,8 @@ upg_x_storage = term(
 upg_y_storage = term(
     name='hans.mass.upg_y_storage', res='mass', test_deriv='y',
     pde=UPG_STORAGE, label='UPG storage', part='2/2: test y',
-    fun=lambda f_y, rho, theta, rho_prev, theta_prev, dt:
-        -f_y * (rho * (1 - theta) - rho_prev * (1 - theta_prev)) / dt,
+    fun=lambda f_y, rho, theta, rho_prev, theta_prev, dt: (
+        -f_y * (rho * (1 - theta) - rho_prev * (1 - theta_prev)) / dt),
     der={
         'p': lambda f_y, drho_dp, theta, dt: -f_y * drho_dp * (1 - theta) / dt,
         'theta': lambda f_y, rho, dt: f_y * rho / dt,
@@ -219,8 +219,8 @@ upg_x_squeeze = term(
     pde=UPG_SQUEEZE, label='UPG squeeze', part='1/2: test x', note='not in EINM',
     fun=lambda f_x, rho, theta, h, h_prev, dt: -f_x * rho * (1 - theta) / h_prev * (h - h_prev) / dt,
     der={
-        'p': lambda f_x, drho_dp, theta, h, h_prev, dt:
-            -f_x * drho_dp * (1 - theta) / h_prev * (h - h_prev) / dt,
+        'p': lambda f_x, drho_dp, theta, h, h_prev, dt: (
+            -f_x * drho_dp * (1 - theta) / h_prev * (h - h_prev) / dt),
         'theta': lambda f_x, rho, h, h_prev, dt: f_x * rho / h_prev * (h - h_prev) / dt,
     })
 
@@ -229,8 +229,8 @@ upg_y_squeeze = term(
     pde=UPG_SQUEEZE, label='UPG squeeze', part='2/2: test y', note='not in EINM',
     fun=lambda f_y, rho, theta, h, h_prev, dt: -f_y * rho * (1 - theta) / h_prev * (h - h_prev) / dt,
     der={
-        'p': lambda f_y, drho_dp, theta, h, h_prev, dt:
-            -f_y * drho_dp * (1 - theta) / h_prev * (h - h_prev) / dt,
+        'p': lambda f_y, drho_dp, theta, h, h_prev, dt: (
+            -f_y * drho_dp * (1 - theta) / h_prev * (h - h_prev) / dt),
         'theta': lambda f_y, rho, h, h_prev, dt: f_y * rho / h_prev * (h - h_prev) / dt,
     })
 
