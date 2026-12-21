@@ -10,16 +10,22 @@ Installation
 
     pip install GaPFlow
 
+This installs GaPFlow without LAMMPS, which is sufficient for continuum
+simulations and for GP surrogate models trained on mock MD data or on existing
+training data. To run MD simulations, GaPFlow needs LAMMPS with the packages
+EXTRA-FIX, MANYBODY and MOLECULE. There are two ways to provide it:
 
-A serial build of LAMMPS is provided for most platforms which allows testing all of ``GaPFlow``'s functionality.
-For production simulations it is however recommended to build GaPFlow with parallel LAMMPS on your system.
-You need to have MPI installed (e.g. via ``apt install openmpi-bin libopenmpi-dev`` on Debian-based systems).
+1. Install GaPFlow from source, which builds LAMMPS with MPI. You need MPI
+   (e.g. via ``apt install openmpi-bin libopenmpi-dev`` on Debian-based systems,
+   or the MPI module on a cluster) and a C++ compiler. Then run
 
-To compile for your specific platform, run
+   ::
 
-::
+       pip install --no-binary GaPFlow GaPFlow[parallel]
 
-    pip install --no-binary GaPFlow GaPFlow[parallel]
+2. Use an installed LAMMPS Python module (``import lammps``), e.g. from your
+   cluster, conda-forge or your own LAMMPS build (as a shared library, with
+   the packages above). GaPFlow uses it if it was not installed with LAMMPS.
 
 You can check your installation by running ``gpf_info`` from the command line.
 
@@ -33,8 +39,11 @@ You can check your installation by running ``gpf_info`` from the command line.
     ==========
     LAMMPS
     ==========
+    Source: built with GaPFlow
     Version: ...
-    Shared lib: <path-to-your-python-env>/lib/python3.X/site-packages/GaPFlow/_vendor/lammps/liblammps_mpi.[so,dylib]
+    Shared lib: <path-to-your-python-env>/lib/pythonX.Y/site-packages/GaPFlow/_vendor/lammps/liblammps_mpi.so
+    Python module: <path-to-your-python-env>/lib/pythonX.Y/site-packages/GaPFlow/_vendor/lammps
+    Executable: <path-to-your-python-env>/lib/pythonX.Y/site-packages/GaPFlow/_vendor/lammps/lmp_mpi
     MPI: True
     mpi4py: True
     packages: ['EXTRA-FIX', 'MANYBODY', 'MOLECULE']
@@ -45,6 +54,9 @@ You can check your installation by running ``gpf_info`` from the command line.
     Version:  ...
     NetCDF4: True
     MPI: False
+
+Installations from source also contain the LAMMPS executable, which can be run with
+``gpf_lmp``, e.g. ``mpirun -n 4 gpf_lmp -in in.lmp``.
 
 We currently do not use parallel functionalities of µGrid, so MPI support is not required.
 

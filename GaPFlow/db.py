@@ -24,7 +24,10 @@
 #
 import os
 import re
+import sys
+import shlex
 import dtoolcore
+from urllib.parse import urlparse
 from ruamel.yaml import YAML
 from dtool_lookup_api import query
 from typing import Any
@@ -67,6 +70,83 @@ _WALL_COLUMNS = {'bottom': {'yz': 4, 'xz': 5}, 'top': {'yz': 10, 'xz': 11}}
 
 # Lateral normal stresses (gap averages) and their column in the lateral outputs.
 LATERAL_COMPONENTS = ('xx', 'yy')
+
+# Annotations of datasets prepared for MD runs outside of GaPFlow (db.parallel)
+TARGET_ANNOTATION = 'gapflow_target_input'
+NCPU_ANNOTATION = 'gapflow_ncpu'
+
+# Job files written into the training path for prepared MD runs
+JOB_LIST = 'md_runs.txt'
+JOB_SCRIPT = 'run_md.sh'
+
+_JOB_SCRIPT = r"""#!/bin/bash
+# Run the MD simulations prepared by GaPFlow for the initial database.
+#
+# Each line of md_runs.txt holds the number of MPI processes, the data
+# directory and the LAMMPS input file of one run (tab-separated).
+#
+#   bash run_md.sh       # all runs, one after the other
+#   bash run_md.sh 3     # only run 3 (line 3), e.g. in a SLURM array job:
+#                        #   #SBATCH --array=1-<number of runs>
+#                        #   bash run_md.sh $SLURM_ARRAY_TASK_ID
+#
+# The runs use the LAMMPS of the GaPFlow installation that prepared them: its
+# LAMMPS executable (as gpf_lmp), or with an external LAMMPS Python module
+# GaPFlow's MD runner.
+# The MPI launcher can be changed with the environment variable MPIRUN, e.g.
+#   MPIRUN="srun -n" bash run_md.sh 3
+#   MPIRUN= bash run_md.sh 3             (without MPI launcher, serial)
+#
+# Afterwards, start GaPFlow again with the same input file.
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+JOBS="$HERE/md_runs.txt"
+MPIRUN="${MPIRUN-mpirun -n}"
+LMP="${LMP:-@LMP@}"
+
+run() {
+    IFS=$'	' read -r ncpu dir infile <<< "$(sed -n "${1}p" "$JOBS")"
+    if [ -z "$dir" ]; then
+        echo "No run $1 in $JOBS" >&2
+        return 1
+    fi
+    echo "Run $1: $dir"
+    if [ -n "$MPIRUN" ]; then
+        (cd "$dir" && $MPIRUN "$ncpu" $LMP "$infile")
+    else
+        (cd "$dir" && $LMP "$infile")
+    fi
+}
+
+if [ $# -gt 0 ]; then
+    run "$1"
+else
+    for i in $(seq 1 "$(wc -l < "$JOBS")"); do
+        run "$i"
+    done
+fi
+"""
+
+
+def _lammps_command() -> str:
+    """Command of the job script to run a LAMMPS input file (followed by its name).
+
+    The LAMMPS executable built with GaPFlow (the one gpf_lmp runs), else GaPFlow's
+    MD runner with the Python interpreter of this process (e.g. with an external
+    LAMMPS Python module). Both with absolute paths, so the jobs do not depend on
+    the environment being activated.
+    """
+    from .md._lammps import executable_path  # here to avoid a circular import
+
+    exe = executable_path()
+    if exe is not None:
+        return f"{shlex.quote(exe)} -in"
+    return f"{shlex.quote(sys.executable)} -m GaPFlow.md.runner"
+
+
+class PendingMDRuns(RuntimeError):
+    """Raised when MD runs of the initial database have been prepared but not run yet (db.parallel)."""
+
 
 # Maps human-readable names to base feature indices.
 # Index layout: 0-2 solution (rho, jx, jy), 3-5 topography (h, dhdx, dhdy),
@@ -611,9 +691,14 @@ class Database:
         self,
         Xtest: ArrayX,
         dim: int = 1
-    ) -> ArrayX:
+    ) -> None:
         """
         Initialize database.
+
+        With ``parallel: true`` in the db config, the MD runs are not run here but only
+        prepared (input files in dtool proto datasets in the training path), to be run
+        as separate jobs (see the generated ``run_md.sh``). Prepared runs that have
+        finished are added when the database is initialized again.
 
         Parameters
         ----------
@@ -621,55 +706,166 @@ class Database:
             Candidate test points of shape (n_test, 6).
         dim : int
             Dimension of the fluid problem (either 1 or 2, defaults to 1)
+
+        Raises
+        ------
+        PendingMDRuns
+            If prepared MD runs have not finished yet (only with ``parallel: true``).
         """
 
-        init_method = self._db['init_method']
-        init_halfwidth = self._db['init_halfwidth']
-        init_seed = self._db['init_seed']
-        init_size = self._db['init_size']
+        parallel = self._db.get('parallel', False)
+        if parallel and self._md.is_mock:
+            logger.warning("Mock MD runs are not run separately, ignore 'parallel' option.")
+            parallel = False
 
-        Nsample = init_size - self.size
+        pending = self._collect_prepared_runs() if parallel else []
+
+        init_size = self._db['init_size']
+        Nsample = init_size - self.size - len(pending)
 
         if Nsample > 0:
             logger.info("Database contains less than %d MD runs.", init_size)
             logger.info("Generate new training data in %s", self.training_path)
 
-            if dim == 1:
-                active = jnp.array([0, 1])
+            Xnew = self._initial_samples(Xtest, dim, Nsample)
+
+            if parallel:
+                pending += self._prepare_runs(Xnew, first_tag=self.size + len(pending) + 1)
             else:
-                active = jnp.array([0, 1, 2])
-
-            central_values = jnp.mean(Xtest, axis=0)
-            ref_values = jnp.array([central_values[0],
-                                    jnp.hypot(central_values[1], central_values[2]),
-                                    jnp.hypot(central_values[1], central_values[2])])[active]
-            half_widths = jnp.array(init_halfwidth)[active]
-            l_bounds = central_values[active] - half_widths * ref_values
-            u_bounds = central_values[active] + half_widths * ref_values
-
-            key = jr.key(init_seed)
-            key, subkey = jr.split(key)
-
-            if init_method == 'rand':
-                _samples = _get_random_samples(subkey, Nsample, l_bounds, u_bounds)
-            elif init_method == 'lhc':
-                _samples = _get_lhc_samples(Nsample, l_bounds, u_bounds)
-            elif init_method == 'sobol':
-                _samples = _get_sobol_samples(Nsample, l_bounds, u_bounds)
-                Nsample = _samples.shape[0]
-
-            key, subkey = jr.split(key)
-            choice = jr.choice(subkey, Xtest.shape[0], shape=(Nsample,), replace=False).tolist()
-
-            Xnew = jnp.column_stack([
-                jnp.hstack([_samples, jnp.zeros((Nsample, 1))]) if len(active) == 2 else _samples,  # rho, jx, jy
-                Xtest[choice, 3:],  # h dh_dx dh_dy + ...
-            ])
-
-            self.add_data(Xnew)
+                self.add_data(Xnew)
         else:
             # Also write training data to file when no new data is added
             self.write()
+
+        if pending:
+            self._write_job_files(pending)
+            raise PendingMDRuns(self._pending_message(pending))
+
+    def _initial_samples(self, Xtest: ArrayX, dim: int, Nsample: int) -> ArrayX:
+        """(Quasi-)random inputs for the initial database around the mean of the test inputs."""
+
+        init_method = self._db['init_method']
+        init_halfwidth = self._db['init_halfwidth']
+        init_seed = self._db['init_seed']
+
+        if dim == 1:
+            active = jnp.array([0, 1])
+        else:
+            active = jnp.array([0, 1, 2])
+
+        central_values = jnp.mean(Xtest, axis=0)
+        ref_values = jnp.array([central_values[0],
+                                jnp.hypot(central_values[1], central_values[2]),
+                                jnp.hypot(central_values[1], central_values[2])])[active]
+        half_widths = jnp.array(init_halfwidth)[active]
+        l_bounds = central_values[active] - half_widths * ref_values
+        u_bounds = central_values[active] + half_widths * ref_values
+
+        key = jr.key(init_seed)
+        key, subkey = jr.split(key)
+
+        if init_method == 'rand':
+            _samples = _get_random_samples(subkey, Nsample, l_bounds, u_bounds)
+        elif init_method == 'lhc':
+            _samples = _get_lhc_samples(Nsample, l_bounds, u_bounds)
+        elif init_method == 'sobol':
+            _samples = _get_sobol_samples(Nsample, l_bounds, u_bounds)
+            Nsample = _samples.shape[0]
+
+        key, subkey = jr.split(key)
+        choice = jr.choice(subkey, Xtest.shape[0], shape=(Nsample,), replace=False).tolist()
+
+        return jnp.column_stack([
+            jnp.hstack([_samples, jnp.zeros((Nsample, 1))]) if len(active) == 2 else _samples,  # rho, jx, jy
+            Xtest[choice, 3:],  # h dh_dx dh_dy + ...
+        ])
+
+    def _collect_prepared_runs(self) -> list:
+        """Add the finished MD runs prepared in the training path, and return the unfinished ones.
+
+        Returns
+        -------
+        list
+            (proto dataset, local path, target input, number of MPI processes) of each unfinished run.
+        """
+        prepared = []
+        for ds in sorted(dtoolcore.iter_proto_datasets_in_base_uri(self.training_path), key=lambda ds: ds.name):
+            if TARGET_ANNOTATION not in ds.list_annotation_names():
+                continue
+            location = urlparse(ds.uri).path
+            if os.name == 'nt':
+                location = location[1:]
+            X_target = jnp.array(ds.get_annotation(TARGET_ANNOTATION))
+            ncpu = int(ds.get_annotation(NCPU_ANNOTATION))
+            prepared.append((ds, location, X_target, ncpu))
+
+        pending = []
+        finished = 0
+        for ds, location, X_target, ncpu in prepared:
+            if self._md.is_complete(location):
+                logger.info("Add finished MD run %s", ds.name)
+                self._append(X_target, self._md.finalize(ds, location, X_target))
+                finished += 1
+            else:
+                pending.append((ds, location, X_target, ncpu))
+
+        if prepared:
+            logger.info("Found %d prepared MD runs in %s (%d finished, %d not finished).",
+                        len(prepared), self.training_path, finished, len(pending))
+        if finished:
+            self.write()
+
+        return pending
+
+    def _prepare_runs(self, Xnew: ArrayX, first_tag: int) -> list:
+        """Prepare MD runs without running them (see :meth:`_collect_prepared_runs` for the returned list)."""
+        prepared = []
+        for i, Xi in enumerate(Xnew):
+            Xi_base = Xi[:self._num_base_features]
+            ds, location = self._md.prepare(Xi_base, first_tag + i)
+            logger.info("Prepared MD run %s", ds.name)
+            prepared.append((ds, location, Xi_base, max(int(self._md.num_worker), 1)))
+
+        return prepared
+
+    def _write_job_files(self, pending: list) -> None:
+        """Write the list of unfinished MD runs and a script to run them into the training path."""
+        with open(os.path.join(self.training_path, JOB_LIST), 'w') as f:
+            for _, location, _, ncpu in pending:
+                f.write(f"{max(ncpu, 1)}\t{os.path.join(location, 'data')}\t{self._md.main_file}\n")
+
+        script = os.path.join(self.training_path, JOB_SCRIPT)
+        with open(script, 'w') as f:
+            f.write(_JOB_SCRIPT.replace('@LMP@', _lammps_command()))
+        os.chmod(script, 0o755)
+
+    def _pending_message(self, pending: list) -> str:
+        script = os.path.join(os.path.abspath(self.training_path), JOB_SCRIPT)
+        n = len(pending)
+        return "\n".join([
+            f"{n} MD run(s) of the initial database are prepared but not finished, "
+            f"see {os.path.join(os.path.abspath(self.training_path), JOB_LIST)}.",
+            "Run them as separate jobs, e.g.",
+            f"    bash {script}        # all, one after the other",
+            f"    bash {script} <i>    # run i = 1..{n}, e.g. in a SLURM array job (--array=1-{n})",
+            "and start GaPFlow again with the same input file once they have finished.",
+        ])
+
+    def _append(self, X_target: ArrayX, result: tuple) -> None:
+        """Append the result of an MD run and update the normalization."""
+        X, Y, Ye, Ylat, Ylat_err = result
+
+        self._Xtrain_target = jnp.vstack([self._Xtrain_target, X_target])
+        self._Xtrain = jnp.vstack([self._Xtrain, X])
+        self._Ytrain = jnp.vstack([self._Ytrain, Y])
+        self._Ytrain_err = jnp.vstack([self._Ytrain_err, Ye])
+        self._Ytrain_lateral = jnp.vstack([self._Ytrain_lateral, Ylat])
+        self._Ytrain_lateral_err = jnp.vstack([self._Ytrain_lateral_err, Ylat_err])
+
+        self._X_shift, self._X_scale = self._normalizer(
+            self._augment_with_derived(self._Xtrain), mode=self._db['normalizer_X'])
+        self._Y_shift, self._Y_scale = self._normalizer(self._Ytrain, mode=self._db['normalizer_Y'])
+        self._update_lateral_normalizer(self._db['normalizer_Y'])
 
     def add_data(
         self,
@@ -691,21 +887,8 @@ class Database:
             # Strip any derived feature columns — MD only needs base features.
             Xi_base = Xi[:self._num_base_features]
 
-            self._Xtrain_target = jnp.vstack([self._Xtrain_target, Xi_base])
-
             # Lateral normal stresses are NaN if the MD run does not measure them
-            X, Y, Ye, Ylat, Ylat_err = self._md.run(Xi_base, size_before)
-
-            self._Xtrain = jnp.vstack([self._Xtrain, X])
-            self._Ytrain = jnp.vstack([self._Ytrain, Y])
-            self._Ytrain_err = jnp.vstack([self._Ytrain_err, Ye])
-            self._Ytrain_lateral = jnp.vstack([self._Ytrain_lateral, Ylat])
-            self._Ytrain_lateral_err = jnp.vstack([self._Ytrain_lateral_err, Ylat_err])
-
-            self._X_shift, self._X_scale = self._normalizer(
-                self._augment_with_derived(self._Xtrain), mode=self._db['normalizer_X'])
-            self._Y_shift, self._Y_scale = self._normalizer(self._Ytrain, mode=self._db['normalizer_Y'])
-            self._update_lateral_normalizer(self._db['normalizer_Y'])
+            self._append(Xi_base, self._md.run(Xi_base, size_before))
 
         self.write()
 

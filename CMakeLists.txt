@@ -8,6 +8,13 @@ project(GaPFlow LANGUAGES NONE)
 
 include(ExternalProject)
 
+# The LAMMPS executable is installed next to the library and finds it there
+if(APPLE)
+    set(LAMMPS_RPATH "@loader_path")
+else()
+    set(LAMMPS_RPATH "\$ORIGIN")
+endif()
+
 ExternalProject_Add(lammps_ext
     SOURCE_DIR ${CMAKE_SOURCE_DIR}/lammps
     SOURCE_SUBDIR cmake
@@ -23,6 +30,10 @@ ExternalProject_Add(lammps_ext
         -DPKG_MOLECULE=yes
         -DPKG_MANYBODY=yes
         -DPKG_EXTRA-FIX=yes
+
+    # Cache arguments are not passed through the shell or make ($ORIGIN)
+    CMAKE_CACHE_ARGS
+        -DCMAKE_INSTALL_RPATH:STRING=${LAMMPS_RPATH}
 
     BUILD_COMMAND ${CMAKE_COMMAND} --build .
 )
@@ -50,3 +61,11 @@ install(
     FILES ${LAMMPS_SHARED_LIBS}
     DESTINATION GaPFlow/_vendor/lammps
 )
+
+# LAMMPS executable (installed by LAMMPS with the relative RPATH), next to the libraries
+if(NOT WIN32)
+    install(
+        PROGRAMS ${CMAKE_BINARY_DIR}/lammps-install/bin/lmp_mpi
+        DESTINATION GaPFlow/_vendor/lammps
+    )
+endif()

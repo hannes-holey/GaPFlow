@@ -25,6 +25,7 @@
 from .base import MolecularDynamics
 from .utils import read_output_files, read_output_files_X, read_gap_stress, read_wall_outputs
 from .moltemplate import write_template, build_template
+from ._lammps import require_lammps
 
 import numpy as np
 import os
@@ -51,6 +52,8 @@ class GoldAlkane(MolecularDynamics):
         params : dict
             Parameters to control the setup of the MD simulations (read from YAML input).
         """
+        require_lammps()
+
         self.is_mock = False
         self.main_file = 'run.in.all'
         self.params = params
