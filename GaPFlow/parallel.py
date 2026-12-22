@@ -117,6 +117,8 @@ except ImportError:
         SUM = 'SUM'
         MAX = 'MAX'
         MIN = 'MIN'
+        LOR = 'LOR'
+        LAND = 'LAND'
         Comm = _SerialComm
         Request = _SerialRequestClass
         COMM_WORLD = _SerialComm()
