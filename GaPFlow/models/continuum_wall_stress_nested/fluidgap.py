@@ -13,13 +13,17 @@ from soldis.newton import NewtonSolver, NewtonSolverOptions
 from GaPFlow import scalar_solver
 from ._core import Gap
 
-class ParabolicFlowFluidGap(Gap):
+class FluidGap(Gap):
+    def wall_shear_rates(self, s: FluidGap.Params):
+        pass
+
+class ParabolicFlowFluidGap(FluidGap):
     def __init__(self, rheology: Rheology):
         self.rheology = rheology
         self.rho_of_p = rheology.rho_of_p
         self.p_of_rho = rheology.p_of_rho
 
-    def _shear_rates_2D(self, params: Gap.Params):
+    def _shear_rates_2D(self, params: FluidGap.Params):
         p=params
         rho = self.rheology.rho_of_p(params.p)
         u_mean_x = p.jx / (rho * (1.0 - p.theta))
@@ -32,7 +36,9 @@ class ParabolicFlowFluidGap(Gap):
 
         return jnp.array([[gam_bot_x, gam_bot_y] , [gam_top_x,  gam_top_y]])
 
-    def velocity_profile_function(self, params: Gap.Params):
+    wall_shear_rates = _shear_rates_2D
+
+    def velocity_profile_function(self, params: FluidGap.Params):
         p=params
         rho = self.rheology.rho_of_p(p)
         u_mean_x = p.jx / (rho * (1.0 - p.theta))
@@ -54,7 +60,7 @@ class IsoviscousParabolicFlowFluidGap(ParabolicFlowFluidGap):
     def __init__(self, mu0):
         self.mu0= mu0
 
-    def wall_stress(self, params: Gap.Params) -> Array:
+    def wall_stress(self, params: FluidGap.Params) -> Array:
         etapt_cav = self.mu0 * (1.0 - params.theta)
         return etapt_cav * IsoviscousParabolicFlowFluidGap._shear_rates_2D(params)
 
@@ -63,7 +69,7 @@ class NewtonianParabolicFlowFluidGap(ParabolicFlowFluidGap):
         super().__init__(rheology)
         self.eta_of_p = self.rheology.mu
 
-    def wall_stress(self, params: Gap.Params) -> Array:
+    def wall_stress(self, params: FluidGap.Params) -> Array:
         p = params.p
         etapt = self.eta_of_p(p)
         etapt_cav = etapt * (1.0 - params.theta)
